@@ -157,21 +157,30 @@ def run(_context: str):
         vb_hg, _ = _intersect_info(tb, thg2)
         log('hand guard (%s): vs Front=%.4f mm3 | vs Back=%.4f mm3' % (desc, vf_hg, vb_hg))
 
-    # 4. All 5 Snap-Captive Buttons (including deepened 15.50 mm Upper/Lower Plungers vs 15.13->14.35 mm Dual Button!)
-    for name, tp in [('Upper Plunger', tup), ('Lower Plunger', tlo)]:
+    # 4. All 5 Snap-Captive Buttons (including free-gliding v23 Upper/Lower Plungers vs 15.13->14.35 mm Dual Button!)
+    for name, tp, z_piv in [('Upper Plunger', tup, 46.5), ('Lower Plunger', tlo, 25.5)]:
         for dy_p, desc in [(-0.35, 'pre-gap -0.35'), (-1.20, 'click -1.20 (past 14.31)'), (-1.45, 'full-press -1.45'), (-2.35, 'snap-retention -2.35')]:
             tp2 = _translate_copy(tp, 0.0, dy_p, 0.0)
             v_sh, _ = _intersect_info(tb, tp2)
             v_db, _ = _intersect_info(tbtn, tp2)
             log('%s (%s mm Y): vs BackShell=%.4f mm3 | vs DualBtn=%.4f mm3' % (name, desc, v_sh, v_db))
+        for tilt_deg in (-2.0, 2.0):
+            tp_t = _translate_copy(tp, 0.0, -1.20, 0.0)
+            mt = adsk.core.Matrix3D.create()
+            mt.setToRotation(math.radians(tilt_deg), adsk.core.Vector3D.create(1, 0, 0), P(0.0, 20.0, z_piv))
+            tbm.transform(tp_t, mt)
+            vt_sh, _ = _intersect_info(tb, tp_t)
+            log('%s (click -1.20 + %+.1f deg off-axis tilt): vs BackShell=%.4f mm3' % (name, tilt_deg, vt_sh))
     v_ul, _ = _intersect_info(tup, tlo)
     log('Upper vs Lower Plunger static overlap: %.4f mm3' % v_ul)
 
-    for dy_m5, desc in [(0.55, 'air-gap +0.55'), (1.25, 'click +1.25'), (2.25, 'snap-retention +2.25')]:
-        tm5_p = _translate_copy(tm5, 0.0, dy_m5, 0.0)
-        v_mf, _ = _intersect_info(tf, tm5_p)
-        v_ms, _ = _intersect_info(tstick, tm5_p)
-        log('Front M5 (%s mm Y): vs FrontShell=%.4f mm3 | vs StickS3=%.4f mm3' % (desc, v_mf, v_ms))
+    tm5_prot = _translate_copy(_world_copy('Front M5 Button Protruding', 'Front M5 Button Protruding'), 42.0, 0.0, 0.0)
+    for m5_lbl, tm5_cur in [('Front M5 Flush', tm5), ('Front M5 Protruding', tm5_prot)]:
+        for dy_m5, desc in [(0.55, 'air-gap +0.55'), (1.25, 'click +1.25'), (2.25, 'snap-retention +2.25')]:
+            tm5_p = _translate_copy(tm5_cur, 0.0, dy_m5, 0.0)
+            v_mf, _ = _intersect_info(tf, tm5_p)
+            v_ms, _ = _intersect_info(tstick, tm5_p)
+            log('%s (%s mm Y): vs FrontShell=%.4f mm3 | vs StickS3=%.4f mm3' % (m5_lbl, desc, v_mf, v_ms))
 
     for cname, tsb, dir_x in [('Side Power', tpwr, 1.0), ('Side Program', tprg, -1.0)]:
         for dist, desc in [(0.55, 'air-gap 0.55'), (1.20, 'click 1.20'), (1.62, 'snap-retention 1.62')]:

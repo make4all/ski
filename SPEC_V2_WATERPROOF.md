@@ -1,196 +1,155 @@
-# Design Specification: v2 Balloon-Free Waterproof Ski Controller Case
+# Design Specification: v23-Based Balloon-Free Waterproof Ski Controller Case
 
-**Status:** Draft v2.1 Spec (100% PETG + Buna-N O-Ring + Finger-Cot baseline; CAD not started)  
-**Relationship to Active v1 (`v9`):** Standalone v2 waterproof specification; active `v9` ski baseline remains untouched in `SPEC.md` and `versions/case_v09_sliding_joy_cap.f3d`. Build v2 if `v9` validates cleanly before 2026-12-21, or as the post-v1 upgrade.  
-**Target Waterproofing:** **Dropped-in-slush / wet-snow / rain / soaked-glove proof (IP65/IP66 equivalent) with ZERO balloon around the electronics — and ZERO TPU printing required.** *(Full pressurized underwater submersion / IP67–IP68 is NOT required.)*
+**Status:** Draft v3.0 Spec (Updated from working `v22`/`v23` case baseline — CAD not started; active `guide_case` untouched)  
+**CAD Branch Target:** New isolated Fusion document in `waterproof-guide-case/` branched from **`v23`** (`guide-case/steps/27_v20` + `28_v21` + `29_v22` + `30_v23`).  
+**Target Waterproofing:** **Dropped-in-slush / wet-snow / rain / soaked-glove proof (IP65/IP66 equivalent) with ZERO balloon around the electronics and ZERO TPU/NinjaFlex printing required.** *(Full pressurized underwater submersion / IP67–IP68 is NOT required.)*
 
 ---
 
 ## 1. Core Architectural Decisions
 
-| Area | v2 Waterproof Choice | Rationale |
+| Area | Waterproof Choice | Rationale |
 |---|---|---|
-| **Main Perimeter Seal (`Y = 0`)** | **2.0 mm Buna-N 70A O-ring cord** (already owned, `-30°F` to `250°F`), CA-glued `45°` scarf splice into a continuous unbroken loop | Smooth non-porous elastomer seals reliably at low clamp force in freezing cold. Keeping the loop **100% uninterrupted** (no cable or screw crossing `Y = 0`) eliminates seam/corner leaks. |
-| **Clamshell Clamping** | **2× PATIKIL 1.5" stainless spring-loaded toggle latches** on `+X` (upper & lower quarters) + flush `-X` spine hinge + optional **HobbyPark `20 × 300 mm` RC Velcro strap** around waist | Two spaced latches compress the ~300 mm 70A O-ring perimeter uniformly without bowing PETG; optional non-slip RC battery strap adds crash security. |
-| **Fastener Isolation** | **Zero cavity penetrations** — all 8 latch screws, hinge pin, back-bezel bolts, and bottom USB-C clamp bolts sit outside the waterproof seal (captive stainless locknuts/hex nuts only; no heat-set inserts) | Uses only stainless hardware already on hand and eliminates screw-hole leak paths. |
-| **Dynamic Seals (All 3 Penetrations)** | **User-owned latex/nitrile finger cots** clamped by rigid PETG bezels using smooth rounded **bead-in-groove** pinch geometry *(zero NinjaFlex/TPU required)* | Factory-molded, zero-porosity, ultra-thin (`~0.10–0.15 mm`), stays supple at `-20°C` with near-zero drag on the Joystick HAT and Dual Button Unit, already owned, and fast to swap if worn. |
-| **Joystick Seal** | **Intact closed finger cot** over smooth-filleted `v9` `Joystick Cap`, clamped 360° by a **keyed anti-twist PETG bead washer + 3D-printed threaded PETG bezel nut** | Zero shaft hole, 360° uniform pinch with zero twist on the latex, 30-second tool-free field replacement. |
-| **Back Button Seal** | **1 slit-open finger cot (flat seamless sheet)** spanning both offset button slots over dry internal rigid PETG paddles, clamped by a **6-bolt PETG bead-in-groove bezel** | Preserves `v9`'s crisp tactile feel, `±3.5 mm` Z-offset cranking, and upper tactile ridge with zero resistance even in freezing temps; raised PETG bezel lip guards clamped edge from snags. |
-| **USB-C Cable Exit** | **Finger-cot "turtleneck" gaiter** (tiny `2–3 mm` tip pinhole stretched onto cable jacket + tiny zip-tie) clamped over a section-verified **`13.0 × 8.0 mm` wide-along-X stadium bore** at `(X = 0, Y = -9.9 mm)` inside an `8.0 mm` flat bottom wall (`Z = -30.0..-22.0 mm`) + **rigid PETG zip-tie strain-relief cleat** | Keeps `4.18 mm` horizontally (`3.01 mm` diagonally) of solid PETG to the unbroken `Y = 0` O-ring groove, fits any `3–6 mm` USB-C cable diameter with no split seam, keeps shells + strap lug flat on `Z = -30.0 mm`, and catches all cable pull loads in solid PETG. |
-| **Optional Future Abrasion Upgrade** | *(Not part of baseline)* Printed NinjaFlex 85A boots/bung on Prusa MK4 (`0.45 mm` line-width multiples, `≤ 45°` support-free walls) | Same bolted/threaded bezel footprints can accept thicker TPU parts later *only* if slope testing shows finger cots abrade too quickly. |
+| **Baseline Geometry** | Branched from working **`v23`** (`Front Shell`, `Back Shell`, `Hand Guard`, Double-D `Joystick Retaining Clip`, Garmin twist-lock `Wide Crown`, `v23` free-glide back plungers, `Front M5 Button Protruding`, guarded `Side Power` & `Side Program`) | Reuses every caliper-verified internal cradle, ergonomic contour, `55 mm` cable pocket, `+20 mm` lower-front palm swell, `-Y` wrist-strap lug, and existing black PETG `Hand Guard`. |
+| **Main Perimeter Seal (`Y = 0`)** | **2.0 mm Buna-N 70A O-ring cord** (already owned, `-30°F` to `250°F`), CA-glued `45°` scarf splice into a **100% unbroken loop** (`~385 mm` perimeter) | Smooth non-porous elastomer seals reliably at low clamp force in freezing cold; zero cable or fastener crosses `Y = 0`. |
+| **Clamshell Clamping (Option A)** | **Bolted waterproof perimeter — 8× recessed horizontal `M3` stainless screws + point-up hex-nut sockets** (4 pairs along `±X` at `Z = +88, +42, -10, -54 mm`; removes top PATIKIL latch & bottom hinge) | Because seating the M5StickS3 on the joystick is fiddly and rarely repeated, indoor hex-key assembly beats a single top latch `153.5 mm` from a bottom hinge: delivers uniform O-ring squeeze at top, middle, and bottom, cannot pop open in a crash, and **eliminates flat-bridge nut sag completely**. |
+| **Zero-Sag Nut & Hole Hardening** | All horizontal `Y`-axis M3 bores/counterbores print as **`45°` teardrops**; all M3 hex sockets print **point-up (`30°`-from-vertical top walls, `5.80 mm` across-flats)**; all M3/M2 bezel holes are oversized for MK4IS PETG drop-through (`Ø 3.55 mm` for M3, `Ø 2.55 mm` for M2) with **`0.20 mm` sacrificial bridge diaphragms** | Directly resolves past PETG bridge-sag nut seating struggles and Print Test 6 tight-hole/inner-brim issues with `Supports: None`, using only `M3` and `M2` screws (`8 / 12 / 16 / 20 mm`) already on hand. |
+| **Dynamic Seals (All 6 Penetrations)** | **User-owned CONOVOZON Medium nitrile finger cots** (`B0BNJDT8M5`) clamped by rigid PETG bezels using smooth rounded **bead-in-groove** pinch geometry *(zero NinjaFlex/TPU required)* | Factory-molded, zero-porosity, ultra-thin, stays supple at `-20°C` with near-zero drag on Joystick HAT and all 5 buttons, already owned, and quick to replace. |
+| **Joystick Seal (`-Y`, `Z = 64.0`)** | **Intact closed finger cot** over assembled `v22` `Ø 24.0 mm` 12-bump `Wide Crown`, clamped 360° by a **`M34 × 2.0` threaded PETG bezel nut + keyed anti-twist bead washer (`Ø 25.0 mm` ID)** | `Ø 25.0 mm` washer/nut ID drops straight over the `Ø 24.0 mm` `Wide Crown` — 10-second tool-free cot swap without un-twisting the crown, preserving `v21`'s Double-D skirt & `v20` anti-tilt rails. |
+| **Back Dual Buttons (`+Y`, `Z = 25.5 & 46.5`)** | **1 slit-open finger cot sheet** over dry internal `v23` free-glide `Upper`/`Lower Button Plungers`, clamped by a **6-bolt `M3 × 12 mm` PETG bead bezel** (`Ø 3.55 mm` holes, `2.0 mm` snag-guard rim) | Preserves `v23` crisp click, `21.0 mm` glove spacing, and upper tactile ridge with zero cavity penetrations. |
+| **`Front M5 Button Protruding` (`-Y`, `Z = 10.5`)** | **1 intact/trimmed finger cot** over dry internal `v23` `Front M5 Button Protruding` (`+5.5 mm` proud), clamped by a **4-bolt `M3 × 12 mm` PETG bead bezel** into blind point-up M3 hex pockets in the `+20 mm` palm swell | Keeps protruding thumb/palm-accessible `M5` E-Stop/Stop fully sealed with zero cavity breach. |
+| **`Side Power` (`-X`, `Z = 8.5`) & `Side Program` (`+X`, `Z = 24.0`)** | **2 slim vertically-bolted (`2× M2 × 12 mm` at `+Z`/`-Z`) raised-collar PETG bead bezels** clamping trimmed finger-cot patches over the dry internal `v20` guarded plungers | Placing the 2 slim `M2` bolts vertically (`±Z`) adds **zero width toward `Y = 0`** (clear of the O-ring) while keeping `v20`'s recessed ski-glove guard collars so Power & Setup/`BtnB` stay operable without opening the case. |
+| **Bottom USB-C Exit (`-Z`, `X = 0, Y = -9.9`)** | **Finger-cot "turtleneck" gaiter** (`2–3 mm` tip pinhole stretched onto measured `3.5 mm` cord + tiny zip-tie) clamped over a **`13.0 × 8.0 mm` wide-along-X stadium bore** in an `8.0 mm` flat bottom wall (`Z = -63.0..-55.0 mm`) + **rigid PETG zip-tie strain-relief tab** | Keeps `4.18 mm` horizontally (`3.01 mm` diagonally) of solid PETG to the unbroken `Y = 0` O-ring groove, passes the measured `11.90 × 6.35 mm` USB-C plug cleanly, keeps shells + flush `-Y` strap lug dead-flat on `Z = -63.0 mm`, and catches cord tugs in solid PETG. |
 
 ---
 
-## 2. Inherited Baseline from `v9`
+## 2. Inherited Caliper-Verified Baseline from `v23`
 
-Unless explicitly modified below for waterproofing, v2 inherits all verified internal hardware geometry and ergonomics from `v9` ([SPEC.md](SPEC.md)):
-- **Coordinate System & Units:** `mm`; `+Z` up (Joystick HAT), `-Y` front (thumb), `+Y` back (index/middle fingers), `-X` hinge, `+X` latches, `Y = 0` dead-flat split plane, `Z = 0` M5StickS3 bottom face.
-- **Verified Electronics Stack (`STL-VERIFIED` / `DRAWING-VERIFIED`):**
-  - `M5StickS3`: `24.0 × 48.0 × 15.0 mm` (USB-C at `X = 0, Y = -9.9 mm`; Grove at `X = 0, Y = -4.6 mm`).
-  - `Joystick HAT`: `24.0 × 28.63 × 13.7 mm` body (`76.63 mm` combined stack height; bare `Ø 4.0 × 3.0 mm` D-flat shaft at `Z = 64.0 mm`, `Y = -13.7..-16.7 mm`; `±4.0 mm` radial slide + `0.8 mm` center-click).
-  - `Mini Dual Button Unit`: `24.0 × 48.0 × 8.0 mm` body + `4.0 mm` shrouds (`12.0 mm` total depth; native buttons `14.0 mm` pitch at `Z = 29.0 & 43.0 mm`).
-  - `Grove HY2.0-4P` cable + bottom pocket (`≥ 22.0 mm` internal height).
-- **Internal 3D Cradles:** Snug X-rails, top/bottom Z-stops, and front Y-datum ribs; with no internal balloon wrapping the electronics, `cradle_clr` and `stack_gap` can tighten slightly (`0.5 → 0.35 mm` and `0.6 → 0.4 mm`, parameterized) for zero internal rattle.
-- **Glove Ergonomics:** Contoured palm grip, `Ø 24 mm` concave thumbstick puck (with generously rounded `R ≥ 2.0 mm` outer rim so nothing chafes the finger cot), offset `18 × 9 mm` back trigger paddles spread to `21.0 mm` pitch (`12.0 mm` gap, smooth `R = 3.0 mm` outer corners + rounded tactile ridge on Upper paddle), and flush lower-back wrist-strap lug.
+All internal hardware dimensions, clearances, and cradles are inherited directly from `v20`–`v23` ([SPEC.md](SPEC.md), [PRINT_LOG.md](PRINT_LOG.md)):
+- **Coordinate System & Units:** `mm`; `+Z` up (Joystick HAT), `-Y` front (thumb / Joystick / Front M5 / palm swell / wrist-strap lug), `+Y` back (index & middle triggers), `-X` left (`Side Power`), `+X` right (`Side Program` & external `Hand Guard`), `Y = 0` dead-flat split plane, `Z = 0` M5StickS3 bottom face.
+- **Caliper- & STL-Verified Hardware:**
+  - `M5StickS3`: `24.0 × 48.0 × 14.08 mm` body (`+1.0 mm` centered M5 button at `Z = 10.50 mm`; USB-C at `X = 0, Y = -9.9 mm`; Grove at `X = 0, Y = -4.6 mm`; rear-hinged `-X` Power at `Z = 8.50 mm`; `+X` Program/`BtnB` at `Z = 24.00 mm`).
+  - `M5StickC Joystick HAT`: `24.0 × 28.63 × 13.7 mm` body (`76.63 mm` combined height; `8.14 mm` housing opening; `Ø 4.0 / 3.04 mm` double-flat post at `Z = 63.97 mm`; `±2.55 mm` measured physical travel, `0.30 mm` center-click).
+  - `Mini Dual Button Unit`: `24.0 × 48.0 × 8.00 mm` white housing + `17.78 × 4.09 mm` (`12.09 mm`) white stadium collar + **`15.13 mm` unpressed → `14.35 mm` clicked** Red & Blue caps (`14.0 mm` pitch at `Z = 29.0 & 43.0 mm`); back-to-back housing stack = `22.14 mm`.
+  - **USB-C power cable (`PRINT_LOG.md` & `vibraforge-cases/HANDOFF.md`):** `3.5 mm` flexible cord OD; `5.6 mm` strain-relief jacket extending `25.8 mm` below StickS3; plug body `11.90 × 6.35 × 18.40 mm` (plenty of room inside `55.0 mm` bottom pocket).
+- **Retained `v20`–`v23` Mechanical Wins:**
+  - Full 3-axis hardware isolation (`Front` `±12.20 mm` X-rails, `Back` full-height `Y = +8.15 mm` white-housing stop rails, `Y = +0.10 mm` HAT rear stop, `in_yb = 16.90 mm` deepened Dual-Button pocket).
+  - Integrated rear joystick anti-tilt rails (`Y = -16.45 mm`), `v21` Double-D horizontal-keyhole `Joystick Retaining Clip`, `v22` Garmin `45°` helical twist-lock `Ø 24.0 mm` 12-bump `Wide Crown`, and `v23` free-glide anti-jam back plungers & print-hardened `Front M5 Button Protruding`.
+  - Existing removable black PETG `Hand Guard` plugs straight into the unchanged external `+X/-Y` mortise boss on `Front Shell` (`Z = +80.3 mm`).
+  - Flush `-Y` lower-front `8.50 mm` wrist-strap lug shifts coplanar `-3.0 mm` with the flat base (`Z = -63.0..-54.5 mm`, `Supports: None`).
 
 ---
 
 ## 3. Detailed Waterproofing Subsystems
 
-### 3.1 Clamshell Perimeter O-Ring Seal (`Y = 0`)
-- **O-Ring Material:** `2.0 mm` (`0.079"`) Buna-N 70A cord stock (already owned, `-30°F` to `250°F`).
-  - **Splicing:** Make a clean `45°` diagonal scarf cut with a fresh razor blade, wipe ends with rubbing alcohol, bond with a tiny dot of **thin liquid CA super glue** (e.g. Loctite 401/406 or fresh liquid super glue — not thick gel), and seat the spliced joint along a **straight vertical side** of the groove (never on a corner).
-- **Groove Design (cut into `Front Shell` `Y = 0` face; mating land on `Back Shell` is flat):**
-  - **Target squeeze:** **`12–15%`** (`0.24–0.30 mm` compression — optimized for slush/splash IP65/IP66 with two toggle latches without bowing PETG).
-  - **Groove depth (`oring_groove_depth`):** **`1.72 mm`** *(DESIGN, parameterized; validate `1.65 / 1.72 / 1.78 mm` on Coupon 3)*.
-  - **Groove width (`oring_groove_w`):** **`2.65 mm`** *(DESIGN; ~25% lateral expansion room + tiny `0.15 mm` retaining pinch nibs every `~35 mm` along the outer groove wall so the O-ring stays seated when opening the case in gloves)*.
-  - **Minimum corner centerline radius:** **`≥ 6.0 mm`** around top/bottom/waist transitions so the 2.0 mm cord never kinks.
-  - **Minimum rim land width:** **`≥ 6.5 mm`** (`≥ 1.9 mm` inner PETG wall + `2.65 mm` groove + `≥ 1.9 mm` outer PETG wall). Outer palm contour widens smoothly by `~3–4 mm` per side where `v9` walls were `3.0 mm` thick.
-  - **Mating face prep:** Lightly lap `Back Shell`'s flat `Y = 0` mating face on `320-grit` sandpaper on a flat table for ~15 seconds to remove upright-print vertical micro-grooves across the O-ring line.
+### 3.1 Unbroken `Y = 0` Perimeter O-Ring Seal & 8-Bolt Sag-Free Clamping
+- **O-Ring Material:** `2.0 mm` (`0.079"`) Buna-N 70A cord stock (owned, `-30°F` to `250°F`), spliced with a clean `45°` razor scarf cut + thin liquid CA super glue (seated on a straight vertical run, never a corner).
+- **Groove Design (in `Front Shell` `Y = 0` face; flat mating land on `Back Shell`):**
+  - **Target squeeze:** **`12–15%`** (`0.24–0.30 mm` compression).
+  - **Groove depth (`oring_groove_depth`):** **`1.72 mm`** *(parameterized; tune via Coupon 3: `1.65 / 1.72 / 1.78 mm`)*.
+  - **Groove width (`oring_groove_w`):** **`2.65 mm`** *(~25% lateral fill room + tiny `0.15 mm` retention nibs every `~35 mm` so cord stays seated when opened)*.
+  - **Minimum corner centerline radius:** **`≥ 6.0 mm`**.
+  - **Minimum rim land width:** **`≥ 6.5 mm`** (`≥ 1.9 mm` inner wall + `2.65 mm` groove + `≥ 1.9 mm` outer wall). Widens `v23` `rx` smoothly by `+1.5..+2.0 mm` only across `Z = 0..30 mm` (`19.0 → 20.8 mm`) so the whole `Y = 0` perimeter meets `≥ 6.5 mm`.
+  - **Mating face prep:** Flat-lap `Back Shell`'s `Y = 0` face on `320-grit` sandpaper for ~15 seconds to remove upright-print vertical micro-grooves across the O-ring track.
+- **8× Recessed Horizontal `M3 × 16 mm` Perimeter Clamping Bolts (4 symmetric pairs, `~46–52 mm` uniform pitch, 100% outside O-ring loop):**
+  - **Pair 1 (Top):** `Z = +88.0 mm`, `X = ±10.5 mm` *(above top O-ring run at `Z ≈ +81.5 mm`; clears `Hand Guard` mortise at `Z = +80.3 mm`)*.
+  - **Pair 2 (Upper-Mid):** `Z = +42.0 mm`, `X = ±23.8 mm` on `45°`-ramped external ears *(11+ mm above `Side Program` bezel, outside `|X| ≈ 17.5 mm` O-ring track)*.
+  - **Pair 3 (Lower-Mid):** `Z = -10.0 mm`, `X = ±22.8 mm` on `45°`-ramped external ears *(13+ mm below `Side Power` bezel, outside `|X| ≈ 14.5 mm` O-ring track)*.
+  - **Pair 4 (Bottom):** `Z = -54.0 mm`, `X = ±21.2 mm` on `45°`-ramped external ears *(clamps bottom O-ring corners tightly; clears `-Y` wrist-strap lug)*.
+  - **Zero-Sag Horizontal Print Geometry (all 8 bolts):**
+    - `Back Shell` (`+Y` entry): **`45°` teardrop counterbore (`Ø 6.8 mm`)** + **`45°` teardrop clearance bore (`Ø 3.55 mm`)** for `M3` stainless pan-head screws.
+    - `Front Shell` (`-Y` exit): **`45°` teardrop bore (`Ø 3.55 mm`)** opening into a **point-up (`+Z` vertex, `30°`-from-vertical top walls) 6-sided exterior M3 hex-nut socket (`5.80 mm` across-flats)** — zero flat horizontal bridges anywhere, zero blind narrow slots, drops nuts straight in from outside!
 
-### 3.2 Dual Toggle Latches, Hinge & External Fastener Bosses
-- **2× PATIKIL 1.5" Toggle Latches (`+X` side):**
-  - Positioned in the **upper quarter (`Z ≈ +52 mm`)** and **lower quarter (`Z ≈ +4 mm`)** on flat `+X` landing pads with `45°` self-supporting `-Z` undersides.
-  - Leaves an unobstructed **`~30 mm` center waist (`Z ≈ +20..+36 mm`)** for grip and optional wrapping of a **HobbyPark `20 × 300 mm` RC Velcro battery strap**.
-  - **Isolated mounting ears:** All 8 latch screw holes (M2.5/M3 stainless pan-head screws + captive nylon locknuts) sit on thickened external ears **completely outside** the `Y = 0` O-ring loop — zero holes pierce the electronics cavity.
-- **Flush-Recessed `-X` Spine Hinge:**
-  - Same `M3 × 55 mm` stainless socket-head screw + recessed M3 nylon locknut architecture as `v9`, shifted outward in `-X` as needed to remain **100% outside** the `6.5 mm` O-ring rim land, retaining `50°` opening relief bevels (`0–90°` zero-collision swing).
+### 3.2 Unified Smooth Bead-in-Groove Pinch Clamp (All 6 Finger-Cot Seals)
+Every thin nitrile finger-cot seal uses the same non-cutting "embroidery-hoop" clamp proven on Coupon 1:
+- **Shell recess:** Continuous smooth U-groove (`2.0 mm` wide × `0.80 mm` deep, `R ≥ 0.5 mm` softened edge fillets so no sharp corner touches nitrile).
+- **Clamping bezel / washer / plate:** Continuous matching rounded semi-cylindrical bead (`1.4 mm` wide × `0.70 mm` tall, `~0.10 mm` pinch gap).
+- **MK4IS PETG Bezel Fastener Standard (Print Test 6 verified):** Uses only confirmed owned sizes (`M3` and `M2` in `8 / 12 / 16 / 20 mm`) — `Ø 3.55 mm` drop-through holes / `5.80 mm` AF hex sockets for `M3`, `Ø 2.55 mm` drop-through holes / `4.30 mm` AF hex sockets for `M2`, with **`0.20 mm` sacrificial bridge diaphragms** over bed-facing counterbores/hex pockets.
 
-### 3.3 Smooth Bead-in-Groove Pinch Principle (Used on All 3 Finger-Cot Seals)
-Thin `~0.10–0.15 mm` latex/nitrile membranes should **not** be clamped between bare flat faces with sharp `90°` edges (small print tolerances either leave gaps or slice the latex). All three finger-cot seals therefore use the same **rounded bead-in-groove ("embroidery-hoop") clamp**:
-- **Shell recess:** Continuous smooth U-groove (`2.0 mm` wide × `0.80 mm` deep, `R ≥ 0.5 mm` softened edge fillets so no sharp corner touches latex).
-- **Clamping bezel / washer / plate:** Matching continuous rounded semi-cylindrical bead (`1.4 mm` wide × `0.70 mm` tall, leaving `~0.10 mm` pinch clearance to compress the `0.15 mm` latex snugly 360° without cutting).
+### 3.3 Front Joystick Seal (`Front Shell`, `-Y`, `Z = 63.97 mm`)
+- **Drop-Over-Crown `M34 × 2.0` Threaded Bezel:**
+  - Circular stepped counterbore (`Ø 30.0 mm` bead groove centerline, `2.0 × 0.80 mm` U-groove) on `Front Shell`'s `44.0 mm`-wide thumb head, ringed by coarse `M34 × 2.0` PETG threads (`-0.22 mm` flank / `~0.254 mm` radial clearance — proven on Coupon 1!).
+  - **Keyed `1.50 mm` PETG anti-twist bead washer (`Ø 25.0 mm` center ID):** Slides straight down over `v22`'s assembled **`Ø 24.0 mm` 12-bump `Wide Crown`** without un-twisting it; 2 outer anti-rotation tabs ride in slots so tightening never twists the nitrile.
+  - **Screw-on `M34 × 2.0` PETG bezel nut:** Clamps 1 intact **CONOVOZON Medium nitrile finger cot** stretched directly over `Wide Crown` (all 12 raised bumps remain crisp by feel through the thin nitrile) — 10-second tool-free swap.
+  - Preserves `v21` Double-D `Joystick Retaining Clip`, `v20` `Y = -16.45 mm` anti-tilt rails, and `v22` Garmin twist-lock `Wide Crown`.
 
-### 3.4 Front Joystick Seal (Intact Finger Cot + Threaded PETG Bezel + Keyed Anti-Twist Washer)
-- **Architecture:** Circular stepped counterbore (`Ø 26 mm`, `1.60 mm` deep, with continuous `2.0 × 0.80 mm` smooth clamping U-groove) centered on the joystick axis (`X = 0, Z = 64.0 mm`) on `Front Shell`'s `-Y` face, ringed by a **3D-printed coarse PETG thread (`M28 × 2.0` or `M30 × 2.0`, `0.25 mm` radial clearance)**.
-- **Clamping stack:**
-  1. Smooth-filleted (`R ≥ 2.0 mm`) `v9` rigid PETG `Joystick Cap` mounted on the bare Joystick HAT shaft (`±4.0 mm` radial slide + `+0.8 mm` center-click).
-  2. **1 intact closed finger cot** stretched smoothly over `Joystick Cap` (zero hole at the shaft!), with its open skirt draped across the `Ø 26 mm` U-groove.
-  3. **Keyed `1.50 mm` PETG anti-twist compression washer** carrying the matching rounded clamping bead (`1.4 × 0.70 mm`) and two tiny outer anti-rotation tabs riding in vertical slots in `Front Shell` — presses straight down axially so tightening the nut never twists or tears the latex.
-  4. **Screw-on PETG bezel nut** (with gloved-hand grip ribs / coin notches and a slightly raised protective rim).
-- **Field service:** Unscrew nut, swap finger cot, re-tighten — 30 seconds, zero tools.
+### 3.4 Back Dual Buttons Seal (`Back Shell`, `+Y`, `Z = 25.5 & 46.5 mm`)
+- `v23` free-glide anti-jam `Upper` & `Lower Button Plungers` stay dry inside `Back Shell` (softened `R ≥ 2.0 mm` outer paddle rims + rounded upper tactile ridge).
+- **Membrane:** 1 slit-open CONOVOZON Medium nitrile finger cot trimmed to **`42–45 mm` wide (`X`) × `55–60 mm` tall (`Z`)** spanning both paddle slots (`23.8 × 35.8 mm` bead centerline / `25.8 × 37.8 mm` U-groove outer lip). Bench-verified: the `6× M3` screws can be driven straight through the nitrile cleanly (so `42–45 mm` width gives full margin past the groove), while `55–60 mm` height leaves generous drape slack across both protruding plungers so clamping never preloads the buttons.
+- **Clamping bezel:** Rigid 6-bolt **`M3 × 12 mm`** PETG bead bezel (`Ø 3.55 mm` holes, `2.0 mm` raised perimeter snag-guard rim) bolting into 6 isolated point-up M3 hex-nut pockets outside the button cavity (zero cavity penetrations).
 
-### 3.5 Back Button Seal (Slit-Open Finger Cot Sheet + 6-Bolt PETG Bead-in-Groove Bezel)
-- **Architecture:** Retain `v9`'s **rigid internal captive offset PETG paddles** (`Upper` at `Z = 46.5 mm`, `Lower` at `Z = 25.5 mm`, cranked inward to native buttons at `Z = 43.0 & 29.0 mm`) **completely dry inside `Back Shell`**, with generously rounded outer corners (`R = 3.0 mm` and smooth rounded tactile bar on Upper paddle) so nothing chafes the latex from underneath.
-- **Membrane:** Slit **1 finger cot** lengthwise down one side so it opens flat into a seamless `~50 × 65 mm` latex/nitrile sheet spanning both `18 × 9 mm` paddle openings (`~35%` stretch over `6 mm` protrusion — trivial for `500%+` stretch latex).
-- **Clamping bezel:** Rigid oval/rectangular PETG retainer bezel carrying the matching rounded `1.4 × 0.70 mm` clamping bead (mating into `Back Shell`'s `2.0 × 0.80 mm` perimeter U-groove) and a **`~2.0 mm` raised protective perimeter rim** guarding the clamped edge from glove/ski-strap snags.
-- **Fasteners:** **6× M2.5 stainless pan-head screws** outside the clamping groove threading into **captive M2.5 stainless locknuts in isolated outer pockets** (zero cavity penetrations).
+### 3.5 `Front M5 Button Protruding` Seal (`Front Shell`, `-Y`, `Z = 10.50 mm`)
+- `v23` print-hardened **`Front M5 Button Protruding`** (`+5.5 mm` proud, softened `R = 2.5 mm` outer tip fillets) stays dry inside `Front Shell`'s `+20 mm` lower-front palm swell.
+- **Membrane:** 1 intact (or trimmed-tip) CONOVOZON nitrile finger cot draped over the protruding button tip.
+- **Clamping bezel:** Compact **4-bolt `M3 × 12 mm` PETG bead-in-groove bezel** (`Ø 3.55 mm` holes, `2.0 mm` raised snag-guard rim) bolting into 4 blind point-up M3 hex pockets embedded cleanly inside the thick `+20 mm` solid palm swell (zero cavity penetration).
 
-### 3.6 Bottom USB-C Exit (`Front Shell`, `X = 0, Y = -9.9 mm`) — Section-Verified Finger-Cot Turtleneck + Strain-Relief Cleat
+### 3.6 Guarded Side Buttons (`Side Power` `-X, Z = 8.50` & `Side Program` `+X, Z = 24.00`)
+- Both `v20` captive plungers stay dry inside `Front Shell` (softened outer push faces).
+- **Slim Vertically-Bolted Raised-Collar Bead Bezels (`2× M2 × 12 mm` per button, placed at `+Z` and `-Z`):**
+  - Placing the 2 slim `M2` bolts **above and below (`±Z`)** adds **zero width toward `Y = 0`**, keeping clean solid PETG between the side clamping U-groove (`Y_back ≈ -3.6 mm`) and the `Y = 0` O-ring groove (`Y = 0..-1.72 mm`).
+  - Each bezel integrates a **`~1.5 mm` raised protective ski-glove guard collar** around the recessed nitrile-covered button face (preserving `v20`'s accidental-press immunity while letting a bare finger trigger Power or Setup/`BtnB` without opening the case!).
+  - Captive M2 hex-nut sockets (`4.30 mm` AF, point-up) sit in blind `±Z` bosses completely outside the electronics cavity.
 
-Shift **both shells + the flush lower-back wrist-strap lug coplanar together** down `3.0 mm` (`Z = -27.0 → -30.0 mm`, giving an **`8.0 mm`** solid flat bottom wall — 100% dead-flat on the print bed, zero overhang):
+### 3.7 Bottom USB-C Exit (`Front Shell`, `-Z`, `X = 0, Y = -9.9 mm`, `Z = -63.0 mm`) — Section-Verified
+
+Shift `Front Shell`, `Back Shell`, and the flush `-Y` lower-front wrist-strap lug coplanar down `3.0 mm` (`Z = -60.0 → -63.0 mm`, giving an **`8.0 mm`** solid flat bottom wall — 100% flat-bed printable, `Supports: None`):
 
 ```text
-YZ SECTION AT X = 0 (Bottom Wall, Z = -22.0 .. -30.0 mm, scale approx)
+YZ SECTION AT X = 0 (Bottom Wall, Z = -55.0 .. -63.0 mm, scale approx)
 
              -Y (Front)                                        Y = 0 (Split)      +Y (Back)
-   Y=-20.5      Y=-13.9       Y=-9.9       Y=-5.9  Y=-3.6 Y=-1.72 |                 Y=+20.0
+   Y=-31.5      Y=-13.9       Y=-9.9       Y=-5.9  Y=-3.6 Y=-1.72 |                 Y=+14.0
      |             |            :            |       |      |     |                    |
-Z=-22.0 ───────────┘  [Cavity]  :  [Cavity]  └───────┴──────┴─────┼── [Back Cavity] ───┤
-     |   6.6 mm    |  USB-C     :  Stadium   |  4.18 mm     |2.2mm|                    |
-     |  solid PETG | 13(X)×8(Y) :   Bore     | solid PETG   |─────|                    |
-Z=-24.2            |  (clears   :  plug &    |              |O-rng|  Back Shell flat   |
-     |             |   cord)    :            |   3.01 mm    |groov|  Y=0 mating land   |
-Z=-26.85           |            :            |  diag. PETG  |─────|                    |
+Z=-55.0 ───────────┘  [Cavity]  :  [Cavity]  └───────┴──────┴─────┼── [Back Cavity] ───┤
+     |  17.6 mm    |  USB-C     :  Stadium   |  4.18 mm     |2.2mm|                    |
+     | solid PETG  | 13(X)×8(Y) :   Bore     | solid PETG   |─────|                    |
+Z=-57.2 (+strap    |  (clears   : 11.9×6.35  |              |O-rng|  Back Shell flat   |
+     |   lug)      |   plug)    :   plug)    |   3.01 mm    |groov|  Y=0 mating land   |
+Z=-59.85           |            :            |  diag. PETG  |─────|                    |
      |             |            :            |       |3.15mm|     |                    |
-Z=-29.2            |            :            |  [U-groove]  |     |                    |
-Z=-30.0 ───────────┴────────────:────────────┴───────┴──────┴─────┴──[Flat Bed & Lug]──┘
-     └──────────[ 2.5 mm bolted PETG bead clamp plate (2× M2.5 @ X=±11.5) ]
-                           |  ▲  |  ← Finger-cot "turtleneck" + tiny zip-tie on cord
-                           |  │  |  ← Rigid PETG zip-tie strain-relief cleat below neck
+Z=-62.2            |            :            |  [U-groove]  |     |                    |
+Z=-63.0 ───────────┴────────────:────────────┴───────┴──────┴─────┴───[Flat Bed Base]──┘
+     └──────────[ 2.5 mm bolted PETG bead clamp plate (2× M2×8 @ X=±11.5) ]
+                           |  ▲  |  ← Finger-cot "turtleneck" + tiny zip-tie on 3.5 mm cord
+                           |  │  |  ← Rigid PETG zip-tie strain-relief tab below neck
 ```
 
-- **Verified clearances (zero O-ring or cavity breach):**
-  1. **Unbroken `Y = 0` O-ring land (`Z = -22.0 .. -30.0 mm`):** `2.2 mm` solid wall below cavity (`Z = -22.0..-24.2`) + `2.65 mm` O-ring groove (`Z = -24.2..-26.85`, `1.72 mm` deep into Front Shell: `Y = 0..-1.72`) + `3.15 mm` solid wall to bottom face (`Z = -26.85..-30.0`).
-  2. **Stadium USB-C bore (`13.0 mm X × 8.0 mm Y`, centered at `X = 0, Y = -9.9 mm`):** Spans `X = -6.5..+6.5 mm`, `Y = -13.9..-5.9 mm` (clears standard `~11.5 × 6.5 mm` USB-C plug oriented wide-along-X). Leaves **`4.18 mm`** horizontal solid PETG to the `Y = 0` O-ring groove and **`~6.6 mm`** to the front outer wall.
-  3. **Bottom bead-in-groove latex clamp:** `1.6 mm` wide × `0.80 mm` deep rounded U-groove on `Front Shell`'s `Z = -30.0 mm` bottom face, spaced `0.7 mm` outside the stadium bore (reaches `Y = -3.6 mm`, `Z = -29.2 mm` → **`3.01 mm` diagonal solid PETG** to the `Y = 0` O-ring groove at `Y = -1.72, Z = -26.85`!).
-  4. **Blind front-entry M2.5 hex nuts (`X = ±11.5, Y = -9.9 mm`):** Two horizontal M2.5 hex-nut slots (`5.2 × 2.3 mm`) enter from the `-Y` front rim at `Z = -27.2..-24.9 mm`, stopping at `Y = -7.2 mm`:
-     - **`2.9 mm` unbroken solid PETG ceiling** (`Z = -24.9..-22.0 mm`) below the cavity floor → **zero cavity penetration**.
-     - **`2.8 mm` solid PETG bridge** below the nut slots (`Z = -30.0..-27.2 mm`).
-     - **`2.4 mm` solid PETG web** to the USB-C bore (`X = ±6.5..±8.9`) and **`5.48 mm`** to the `Y = 0` O-ring groove.
-  5. **Finger-cot "turtleneck" seal + rigid PETG strain-relief cleat:**
-     - Snip a **`2–3 mm` pinhole** in the closed tip of 1 finger cot, stretch it over the USB-C plug down onto the cable jacket (`3–6 mm` OD — seals 360° with zero split seam), and cinch **1 tiny zip-tie** lightly around the latex neck on the cable.
-     - Pass the USB-C plug into `Front Shell` and plug into M5StickS3; drape the finger cot's open rim across the bottom U-groove; bolt on the **`2.5 mm` C-slotted PETG clamp plate** (with matching rounded clamping bead and smooth `Ø 9–10 mm` exit hole) using 2× `M2.5 × 8 mm` stainless screws.
-     - **Strain relief:** An integrated rigid PETG zip-tie cleat extending `~12 mm` below the clamp plate (clear of the wrist-strap lug) anchors the USB-C cord firmly to solid PETG **below** the latex turtleneck so cable tugs never pull the latex or stress the M5StickS3 USB-C port.
+- **Verified clearances:** `4.18 mm` horizontal / `3.01 mm` diagonal solid PETG to the unbroken `Y = 0` O-ring groove; `17.6 mm` solid front wall (`Y = -31.5..-13.9`); 2× **`M2 × 8 mm`** screws at `(X = ±11.5, Y = -9.9 mm)` into blind front-entry M2 hex-nut slots (`4.30 × 1.90 mm` at `Z = -60.5..-58.6 mm`, `0.35 mm` ceiling bridge-sag relief channels, **`3.6 mm` unbroken solid PETG roof** below `Z = -55.0 mm` cavity floor).
+- **Seal & strain relief:** Snip a `2–3 mm` pinhole in 1 finger cot tip → stretch over the `11.90 × 6.35 mm` USB-C plug onto the `3.5 mm` cord + 1 tiny zip-tie → clamp open rim under the 2-bolt C-slotted PETG bead plate → zip-tie cord to the integrated rigid PETG strain-relief tab below the latex neck.
 
 ---
 
-## 4. Bill of Materials & Printing (100% Single-Material PETG!)
+## 4. Bill of Materials & MK4IS PETG Print Settings
 
-### Printers & Process
-- **All Printed Parts (PETG only — zero TPU required):**
-  - `Front Shell`, `Back Shell`, `Joystick Cap`, `Upper/Lower Button Plungers`, `Joystick Threaded Bezel`, `Joystick Keyed Anti-Twist Washer`, `Back Button Clamping Bezel`, `USB-C Bottom Clamp & Strain-Relief Plate`.
-  - Printer: **Bambu** or **Prusa MK4** (`0.4 mm` nozzle, dry Bambu/Prusament PETG).
-  - Settings: `0.20 mm` layers (adaptive on palm contour), **5 perimeters**, `25%` gyroid infill, `102%` outer wall flow for slush-tight walls. Print threaded joystick bezel & keyed washer axis-vertical at `0.12–0.16 mm` layers for crisp threads and smooth clamping beads.
-  - Orientation: Both shells print **upright bottom-up on `Z = -30.0 mm`** (coplanar with flush wrist-strap lug; zero supports except build-plate-only under overhanging hinge knuckle ends).
-
-### Hardware Inventory
-- **Already owned (everything major is already on hand!):**
-  - `M5StickS3` (×2), `M5StickC Joystick HAT`, `Mini Dual Button Unit`, `Grove HY2.0-4P` cable
-  - **2.0 mm Buna-N 70A O-ring cord** (10 ft, `-30°F` to `250°F`)
-  - **Finger cots** (uses **3×** per full assembly: 1 joystick, 1 slit-open back buttons, 1 USB-C turtleneck — carry ~5 spares in ski jacket)
-  - **PATIKIL 1.5" stainless spring-loaded toggle latches** (uses **2×**)
-  - **304 stainless M3 × 55 mm socket-head cap screws** (hinge pin, 1×)
-  - **304 stainless M2–M5 pan-head screws w/ captive washers & hex nuts** (8× latches, 6× M2.5 back-button bezel, 2× `M2.5 × 8 mm` + 2× standard M2.5 hex nuts for USB-C clamp plate)
-  - **304 stainless M2–M8 nylon-insert locknuts** (matching latches, back-button bezel & hinge)
-  - **Adjustable camera/GoPro wrist strap**
-  - **Bambu PETG filament**
-- **Tiny consumables / optional items to confirm:**
-  - **Thin liquid CA super glue** (e.g. Loctite 401/406 or fresh liquid super glue — for `45°` O-ring scarf splice)
-  - **2× tiny nylon zip-ties** (1 for USB-C turtleneck neck, 1 for PETG strain-relief cleat)
-  - **Dedicated flexible cold-weather USB-C cable** (silicone-jacketed recommended so it stays flexible at `-15°C`)
-  - **HobbyPark `20 × 300 mm` RC Battery Straps** *(optional external crash-security Velcro strap)*
+- **100% Single-Material PETG** (zero TPU/NinjaFlex required; `Supports: None` on every part):
+  - **MK4IS verified settings ([PRINT_LOG.md](PRINT_LOG.md)):** `0.4 mm` nozzle, `0.20 mm` layers on shells (`0.12–0.16 mm` on `M34` joystick bezel/washer/nut), **4–5 perimeters**, `25%` gyroid infill, `EM = 1.00`, `Travel = 200 mm/s`, `Accel ≤ 2000 mm/s²`, straight `0.4 mm` Z-hop (ramping lift OFF), **`Outer brim only` (`0.0 mm` separation gap, `10 mm` on shells, `5 mm` on small parts)**.
+- **Already-owned hardware (nothing major to buy!):**
+  - `M5StickS3`, `Joystick HAT`, `Mini Dual Button Unit`, `Grove HY2.0-4P`, ski USB-C cable (`3.5 mm` cord / `11.9 × 6.35 mm` plug)
+  - Existing black PETG `Hand Guard` (reused directly!)
+  - **2.0 mm Buna-N 70A O-ring cord** (10 ft, `-30°F` to `250°F`) + thin liquid **CA super glue** for `45°` scarf splice
+  - **CONOVOZON Medium nitrile finger cots** (`B0BNJDT8M5`) — uses **5–6×** per full assembly (1 joystick, 1 slit back buttons, 1 Front M5, 1–2 split for Side Power/Program, 1 USB-C turtleneck)
+  - **304 stainless screws & hex/locknuts** (all confirmed on hand): `8× M3 × 16 mm` perimeter bolts + M3 hex/locknuts, `10× M3 × 12 mm` (`6` back bezel + `4` Front M5 bezel) + M3 hex/locknuts, `4× M2 × 12 mm` (side button bezels) + M2 hex nuts, `2× M2 × 8 mm` (bottom USB-C clamp plate) + M2 hex nuts
+  - **2× tiny zip-ties** (USB-C turtleneck neck & PETG strain-relief tab) + camera wrist strap
 
 ---
 
-## 5. Parameterized v2 Dimensions (New / Updated vs. `v9`)
+## 5. Verification Plan (Coupon Finish → Full `v23`-Waterproof Build)
 
-**Source Legend:** `MEASURED` = caliper-verified · `DATASHEET` = product spec · `DESIGN` = CAD parameter · `TBD` = must measure before v2 CAD.
-
-| Parameter | Target / Value | Source | Notes |
-|---|---:|---|---|
-| `oring_d` | **`2.0 mm`** | **DATASHEET** | Buna-N 70A O-ring cord (`0.079"`, `-30°F` to `250°F`) |
-| `oring_groove_depth` / `w` | `1.72 / 2.65 mm` | DESIGN | `~14%` squeeze (`0.28 mm`), ~25% lateral room + tiny retention nibs |
-| `oring_min_r` / `rim_land_w` | `6.0 / 6.5 mm` | DESIGN | Minimum corner bend radius & flat `Y = 0` sealing flange width |
-| `latch_z_upper` / `latch_z_lower` | `52.0 / 4.0 mm` | DESIGN | 2× PATIKIL 1.5" latches along `+X`, leaving `~30 mm` waist for `20 mm` RC strap |
-| `latch_hole_d` (J), `K1/K2`, `L` | **TBD** | **TBD** | Caliper-measure physical PATIKIL 1.5" latch before v2 CAD |
-| `cot_groove_w` / `d` | `2.0 / 0.80 mm` | DESIGN | Smooth rounded U-groove (`R ≥ 0.5 mm` edge fillets) on all 3 finger-cot clamps |
-| `cot_bead_w` / `h` | `1.4 / 0.70 mm` | DESIGN | Matching rounded clamping bead (`~0.10 mm` pinch gap for `~0.15 mm` latex) |
-| `joy_bezel_thread` / `washer_t` | `M28–M30 × 2.0` / `1.50 mm` | DESIGN | Coarse 3D-printed thread (`0.25 mm` clearance) + keyed anti-twist bead washer |
-| `z_bot_dome` / bottom wall | **`-30.0 / 8.0 mm`** | DESIGN | Both shells + flush wrist-strap lug shift coplanar `-3.0 mm` vs. `v9` (`-27.0 mm`) |
-| `usb_bore_x` / `usb_bore_y` | **`13.0 / 8.0 mm`** | DESIGN | Wide-along-X stadium bore at `(X = 0, Y = -9.9 mm)` (`4.18 mm` clear of O-ring groove, `3.01 mm` diag. to clamping groove) |
-| `usb_clamp_screw_x` | **`±11.5 mm`** | DESIGN | 2× `M2.5 × 8 mm` screws into blind front-entry hex-nut slots (`Z = -27.2..-24.9`, `2.9 mm` solid roof under cavity) |
-| `usb_plug_w` / `usb_plug_t` / `usb_plug_len` | **TBD** | **TBD** | Caliper-measure dedicated ski USB-C plug & boot to verify `13.0 × 8.0 mm` bore & `22.0 mm` pocket |
+1. **Stage 1 — Finish Water/Freezer Checks on Existing Coupons (`waterproof-guide-case/`):**
+   - **Coupon 1 (already printed):** Run 15-min slush/water puddle test + 2-hour `-15°C` freezer recentering test on Joystick HAT.
+   - **Coupon 3 (O-ring depth & splice):** Reprint with Print Test 6 fixes (`45°` sloped ceiling, square bed base, `0.0 mm` brim gap) to verify exact `oring_groove_depth` (`1.65 / 1.72 / 1.78 mm`) and `45°` CA scarf splice.
+   - *(Optional mini-coupon for `M34 × 2.0` drop-over-crown nut + 1 slim `Side Power` 2-bolt bezel if desired before full shell print.)*
+2. **Stage 2 — Full Waterproof CAD in `waterproof-guide-case/`:**
+   - Branch from `v23` in a brand-new tagged Fusion document (`waterproof_case`), leaving `guide_case` (`v22`/`v23`) 100% untouched.
+   - Verify `0` overlaps (`check_overlaps.py`), `0.0000 mm³` kinematic clearance across all controls (including `±2.55 mm` / `±4.0 mm` joystick + `Wide Crown` + Double-D skirt drop-in + all 5 buttons), unbroken `Y = 0` O-ring track, zero cavity penetrations, and `Supports: None` on every part.
+3. **Stage 3 — Full Freezer + 15-Minute Slush Immersion Test:**
+   - Seal a dry paper towel + routed USB-C cable inside the bolted waterproof case (zero internal balloon).
+   - Freeze 2 hours at `-15°C`, actuate joystick, Back Triggers, Front M5, Side Power, and Side Program in gloves/fingers, bury in wet melting slush for 15 minutes, and verify **bone-dry paper towel**.
 
 ---
 
-## 6. Verification & Parallel Coupon-First Test Plan
+## 6. Open Items Before Starting Full Waterproof CAD
 
-All four Stage 1 coupons are small (~30–35 min, PETG-only) and completely independent of the active `v9` Fusion document, so they can be printed on your second printer in parallel with `v9` iterations.
-
-### Stage 1 — Parallel PETG Bench & Freezer Coupons
-
-| Coupon | Est. Print | Prerequisites | Test Geometry | Pass / Fail Criteria |
-|---|---:|---|---|---|
-| **Coupon 1 — Joystick Finger Cot & Threaded Bezel** | ~35 min | **Ready now** (uses `v9` `Joystick Cap` + Joystick HAT + finger cot) | `38 × 38 × 10 mm` PETG block (`Ø 18 mm` bore, `Ø 26 mm` counterbore, `2.0 × 0.80 mm` rounded U-groove, `M30 × 2.0` thread w/ `0.25 mm` clearance, 2 anti-rotation slots) + keyed `1.50 mm` PETG bead washer + threaded bezel nut | 1) Bezel nut spins smoothly by hand off the bed.<br>2) Finger cot clamps 360° with **zero twisting or tearing**.<br>3) Holds pooled water/slush dry underneath for 15 min.<br>4) After **2 h at `-15°C`**, real Joystick HAT achieves full `±4.0 mm` slide, `+0.8 mm` center-click, and **clean automatic recentering** in ski gloves. |
-| **Coupon 2 — Back Buttons Slit Finger Cot & Bead Bezel** | ~30 min | **Ready now** (uses `v9` paddles + 6× M2.5 screws/locknuts + finger cot) | Flat `42 × 60 × 6 mm` PETG test plate with both `18 × 9 mm` slots (`21 mm` pitch) + perimeter `2.0 × 0.80 mm` rounded U-groove + 6-bolt PETG bead bezel (`1.4 × 0.70 mm` bead, `2.0 mm` raised snag-guard rim) | 1) Confirm **1 slit-open finger cot** spans full clamping perimeter with `≥ 5 mm` margin.<br>2) Zero membrane slip or tear across **50 presses** at room temp + **2 h at `-15°C`** over Dual Button Unit.<br>3) Crisp click/release; holds pooled water/slush dry underneath for 15 min. |
-| **Coupon 3 — Buna-N `2.0 mm` O-Ring Groove & Splice** | ~35 min | **Ready now** (`2.0 mm` Buna-N cord + thin liquid CA super glue; optional PATIKIL latch dims) | Small `45 × 45 mm` 2-piece upright-printed PETG block testing **3 groove depths (`1.65 / 1.72 / 1.78 mm`, `2.65 mm` wide, `R = 6 mm` corners)** with a `~110 mm` `45°` CA-spliced Buna-N loop; mating face flat-lapped 15 s on `320-grit` sandpaper | 1) `45°` CA scarf splice survives firm hand stretch without cracking.<br>2) Identify groove depth that gives comfortable gloved clamping force with **zero seepage** under 15-min slush/water immersion (internal dry tissue check). |
-| **Coupon 4 — Bottom USB-C Bore, Blind Nuts, Turtleneck & Strain Relief** | ~30 min | Measure dedicated ski **USB-C plug width/thickness** (`usb_plug_w`, `usb_plug_t`) | Bottom `36 × 24 × 8.0 mm` slice of `Front Shell` printed upright on `Z = -30 mm` (`13.0 × 8.0 mm` stadium bore, bottom `1.6 × 0.80 mm` U-groove, 2× blind front-entry M2.5 hex-nut slots w/ `2.9 mm` solid ceiling) + `2.5 mm` C-slotted bead clamp plate w/ integrated PETG zip-tie strain-relief cleat | 1) USB-C plug passes cleanly through stadium bore.<br>2) Blind M2.5 hex nuts tighten firmly without stripping or bulging the `2.9 mm` ceiling.<br>3) Finger-cot turtleneck (`2–3 mm` pinhole + tiny zip-tie) stays **bone-dry** under 15-min slush/water test.<br>4) Firm cable tug loads PETG strain-relief cleat only (zero pull on latex or plug). |
-
-### Stage 2 — Full v2 CAD & Kinematic Checks
-- Zero static overlaps (`check_overlaps.py`), `0.0000 mm³` kinematic sweep (`0–90°` hinge, button presses, `±4.0 mm` slide + click), unbroken `Y = 0` O-ring continuity, and zero cavity fastener penetrations.
-
-### Stage 3 — Full Case Freezer + Slush Immersion Test
-- Seal a **dry paper towel** (plus routed USB-C cable) inside the assembled PETG + Buna-N + 3× finger-cot case (no internal balloon).
-- Freeze for **2 hours**, cycle joystick, both back triggers, and both latches 20 times in ski gloves, then **bury in wet melting slush / heavy water spray for 15 minutes** while flexing controls.
-- Open and verify **zero moisture** on the paper towel and clean membrane condition.
-
----
-
-## 7. Open Unknowns to Resolve Before Starting v2 CAD
-
-- [ ] **`v9` print & ski-glove fit feedback:** Confirm `btn_offset_z = 6.0 mm`, palm grip comfort (and tolerance for `~6–8 mm` extra overall width for the `6.5 mm` O-ring rim), and `Joystick Cap` ergonomics.
-- [ ] **PATIKIL 1.5" toggle latch measurements (`J`, `K1/K2`, `L`):** Caliper-measure screw hole diameter, pitch on body & catch, and latched hole-to-hole span across `Y = 0`.
-- [ ] **Dedicated ski USB-C plug & cable measurements:** Caliper-measure `usb_plug_w`, `usb_plug_t`, `usb_plug_len` (plus cable jacket OD for sizing the PETG strain-relief cleat).
-- [ ] **Finger-cot brand/thickness check:** Confirm actual flat width/length of your owned finger cots (ensure a single slit-open cot spans the `~28 × 46 mm` back-button clamping perimeter with `≥ 5 mm` grab margin; if narrower, we can use 2 overlapping/trimmed cots or widen the grip tab).
-- [ ] **Field abrasion monitoring (post-build):** Track how many ski days the exposed latex finger cots last; only pursue printed NinjaFlex 85A replacement boots (Prusa MK4, `0.45 mm` line-width multiples, `≤ 45°` support-free walls) inside the same bezels if cots tear too frequently.
+- [ ] **Coupon 1 slush/freezer result** (optional pre-check: confirm `CONOVOZON` Medium nitrile finger cot passes 15-min water pool + `-15°C` recentering).
+- [ ] **Coupon 3 groove depth result** (optional pre-check: confirm `1.65 / 1.72 / 1.78 mm` optimal squeeze for `2.0 mm` Buna-N 70A cord on upright-printed MK4IS PETG).
+- [x] **Screw kit sizes confirmed:** `M2 / M3 / M4 / M5` in `8, 12, 16, 20 mm` + matching hex & nylon locknuts (all fasteners in spec mapped to owned `M3 × 16`, `M3 × 12`, `M2 × 12`, and `M2 × 8 mm`).

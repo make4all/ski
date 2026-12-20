@@ -1,21 +1,17 @@
-# Handoff: Waterproof Test Coupons (v2 Finger-Cot & O-Ring Subproject)
+# Handoff: Waterproof Ski Controller Case & Coupons (`waterproof-guide-case/`)
 
-Subproject of [SPEC_V2_WATERPROOF.md](../SPEC_V2_WATERPROOF.md). Keeps all Stage 1 bench/freezer waterproof coupons completely isolated from the active `v9` ski case document (`case_v08_cradles_printability`).
+Subproject of [SPEC_V2_WATERPROOF.md](../SPEC_V2_WATERPROOF.md) (Draft v3.0). Kept completely isolated from the active non-waterproof `guide_case` Fusion document (`v22`/`v23`).
 
 ## Where things stand
 
-- Fusion document tag: `fingercot_coupons` (isolated from `v9`; run steps with `--project fingercot-versions --doc fingercot_coupons`)
-- Latest version: **`v1`** (`versions/coupons_v01_stage1.f3d`, 9 bodies, 0 overlaps, 0 unhealthy timeline items, `0.0000 mm³` kinematic clearance)
-- Exported STLs: all 9 pre-oriented, grounded (`min_z = 0`), support-free PETG STLs in `stl/`
-- Active scope: **Coupons 1–3** (Stage 1 parallel PETG bench & `-15°C` freezer validation)
-  - **Coupon 1:** Joystick intact finger-cot + keyed anti-twist bead washer + `M30 × 2.0` threaded bezel nut
-  - **Coupon 2:** Back-button slit finger-cot + 6-bolt M2.5 bead-in-groove bezel (sized for `v9` paddles + CONOVOZON Medium nitrile finger cots)
-  - **Coupon 3:** Upright-printed `2.0 mm` Buna-N O-ring groove depth & `45°` CA scarf-splice test (`1.65 / 1.72 / 1.78 mm` depths + shared flat lid, 4× corner M3 bolts)
-- Status: **Paused (2026-12-14)** after Stage 1 Coupon 1–3 bench prints (full details in `../PRINT_LOG.md` Print Test 6).
-- Next when resuming:
-  1. Run 15-min slush/water & 2-hour `-15°C` freezer tests on existing Coupon 1 (dry assembly passed!).
-  2. Revise Coupon 2 (`Ø 2.80 → 3.20 mm` M2.5 clearance holes + stepped-bridge / `0.2 mm` sacrificial diaphragms on bed-facing counterbores & hex pockets) and Coupon 3 (`45°` sloped top roof inside `22 × 22 × 6 mm` cavity to eliminate bridge-snag tip-over at `Z ≈ 34 mm` + flat square `45 × 10 mm` base without bottom corner chamfers; slice with `Brim separation gap = 0.0 mm`).
-  3. Measure dedicated ski USB-C plug & PATIKIL 1.5" toggle latches for Coupon 4 and full v2 CAD.
+- **Full Waterproof Case (`waterproof_case_v04` — BUILT & VERIFIED 2026-12-20):**
+  - Fusion document tag: `waterproof_case` (`python3 run.py waterproof-guide-case/steps/<NAME>.py --project waterproof-guide-case --doc waterproof_case`)
+  - Latest saved version: **`waterproof-guide-case/versions/waterproof_case_v04.f3d`** (`23` bodies, `0` static overlaps, `242/242` kinematic & drop-over-crown checks at `0.0000 mm³`, `0` unhealthy timeline items across `873` features)
+  - `v04` upgrades (only **3 parts** changed vs `v03` — `wp_front_shell.stl`, `wp_back_shell.stl`, `wp_usbc_clamp_plate.stl`): slimmed, inset (`|X| = 22.3 mm`), rounded (`R = 3.5 mm`), and `45°` top/bottom-tapered perimeter bolt ears (`-4.8 mm` slimmer grip!) + 100% nut-free, screw-free **dual zip-tie bottom USB-C clamp** with built-in `45°` deflector chutes exiting straight out the outer sides of `Pair 4`.
+  - Exported STLs: **all 19 pre-oriented, grounded (`min_z = 0`), `Supports: None` binary STLs** in `waterproof-guide-case/stl_case/` *(already-printed black PETG `Hand Guard`, `v22` `Wide Crown`, and `v21` Double-D `Joystick Retaining Clip` are 100% compatible)*.
+  - Fasteners (all from confirmed owned `M2/M3` stainless kit): `8× M3 × 16 mm` perimeter bolts + M3 hex/locknuts, `10× M3 × 12 mm` (`6` back bezel + `4` Front M5 bezel) + M3 thin standard hex nuts, `4× M2 × 8 mm` (side bezels) + M2 thin standard hex nuts, and `4×` small zip-ties (`2` bottom USB-C clamp + `1` turtleneck neck + `1` strain-relief tab).
+  - Assembly guide with annotated figures: `waterproof-guide-case/ASSEMBLY.md`.
+- **Stage 1 Coupons (`coupons_v01_stage1.f3d`, tag `fingercot_coupons`):** Archived/paused in `versions/coupons_v01_stage1.f3d` and `stl/`.
 
 ## Bought / Real Parts Used in Coupons 1–3
 
