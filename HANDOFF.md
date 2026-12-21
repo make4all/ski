@@ -4,7 +4,7 @@ The agent reads this at the start of every session and updates it at the end. Ke
 
 ## Where things stand
 
-- Latest version: `v24` (`guide-case/versions/case_v24_solid_side_buttons.f3d`, 17 bodies, 0 overlaps, 0 unhealthy timeline items — **ALL 13 main PETG STLs print with `Supports: None`!**; `v24` adds PETG-hardened solid-flange `side_power_button.stl` & `side_program_button.stl` fixing `IMG_3907.HEIC` overhang curl, drop-in compatible with `v20`–`v23` shells)
+- Latest version: `v25` (`guide-case/versions/case_v25_snug_m5_button.f3d`, 17 bodies, 0 overlaps, 0 unhealthy timeline items — **ALL 13 main PETG STLs print with `Supports: None`!**; `v24` hardened side buttons with solid flanges, `v25` reshaped `front_m5_button_protruding.stl` & `front_m5_button_flush.stl` into a snug 6-sided tunnel-matched piston w/ full-size solid `45°` seating flange fixing `IMG_3911.MOV` looseness — drop-in compatible with existing `v20`–`v24` shells!)
 - Folder layout: Main ski guide case CAD assets (`steps/`, `stl/`, `versions/`, `renders/`, `gcode/`, `backup/`) live in `guide-case/` (`guide-case/fusion_doc.txt` routes `--doc guide_case` to the `guide_case`-tagged tab in multi-tab Fusion) — invoke runner with `python3 run.py guide-case/steps/<NAME>.py --project guide-case --doc guide_case`. Waterproof v2 subproject lives in `waterproof-guide-case/` (renamed from `fingercot-versions/`).
 - Print test log: `PRINT_LOG.md` (append every physical print critique, caliper measurement, and what worked/failed here)
 - Target deadline: **2026-12-21** (working v1 ready for skiing)
