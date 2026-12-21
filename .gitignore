@@ -9,5 +9,6 @@ renders/
 backup/
 gcode/
 firmware/build/
+firmware/logs/
 firmware/libraries/SkiLink/src/ski_pairing.h
 firmware/guide/voice_clips.h

@@ -4,10 +4,10 @@ Subproject of [SPEC_V2_WATERPROOF.md](../SPEC_V2_WATERPROOF.md) (Draft v3.0). Ke
 
 ## Where things stand
 
-- **Full Waterproof Case (`waterproof_case_v04` — BUILT & VERIFIED 2026-12-20):**
+- **Full Waterproof Case (`waterproof_case_v05` — BUILT & VERIFIED 2026-12-21):**
   - Fusion document tag: `waterproof_case` (`python3 run.py waterproof-guide-case/steps/<NAME>.py --project waterproof-guide-case --doc waterproof_case`)
-  - Latest saved version: **`waterproof-guide-case/versions/waterproof_case_v04.f3d`** (`23` bodies, `0` static overlaps, `242/242` kinematic & drop-over-crown checks at `0.0000 mm³`, `0` unhealthy timeline items across `873` features)
-  - `v04` upgrades (only **3 parts** changed vs `v03` — `wp_front_shell.stl`, `wp_back_shell.stl`, `wp_usbc_clamp_plate.stl`): slimmed, inset (`|X| = 22.3 mm`), rounded (`R = 3.5 mm`), and `45°` top/bottom-tapered perimeter bolt ears (`-4.8 mm` slimmer grip!) + 100% nut-free, screw-free **dual zip-tie bottom USB-C clamp** with built-in `45°` deflector chutes exiting straight out the outer sides of `Pair 4`.
+  - Latest saved version: **`waterproof-guide-case/versions/waterproof_case_v05.f3d`** (`23` bodies, `0` static overlaps, `242/242` kinematic & drop-over-crown checks at `0.0000 mm³`, `0` unhealthy timeline items)
+  - `v05` update (**ONLY 2 button STLs** changed vs `v04`, shells & bezels 100% untouched): `wp_front_m5_button_protruding.stl` & `wp_front_m5_button_low.stl` upgraded to full-height `18.56 × 13.80 mm` solid unbroken `44.6°` seating flange (eliminates axial in-and-out play inside `Front Shell`'s `45°` cone).
   - Exported STLs: **all 19 pre-oriented, grounded (`min_z = 0`), `Supports: None` binary STLs** in `waterproof-guide-case/stl_case/` *(already-printed black PETG `Hand Guard`, `v22` `Wide Crown`, and `v21` Double-D `Joystick Retaining Clip` are 100% compatible)*.
   - Fasteners (all from confirmed owned `M2/M3` stainless kit): `8× M3 × 16 mm` perimeter bolts + M3 hex/locknuts, `10× M3 × 12 mm` (`6` back bezel + `4` Front M5 bezel) + M3 thin standard hex nuts, `4× M2 × 8 mm` (side bezels) + M2 thin standard hex nuts, and `4×` small zip-ties (`2` bottom USB-C clamp + `1` turtleneck neck + `1` strain-relief tab).
   - Assembly guide with annotated figures: `waterproof-guide-case/ASSEMBLY.md`.

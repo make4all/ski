@@ -134,6 +134,10 @@ constexpr uint32_t kSkierDemoHoldMs = 5000;
 constexpr uint32_t kDemoMinIdleMs = 10000;
 constexpr uint32_t kDemoReqHoldMs = 300;  // skier repeats a demo request this long so the guide sees it
 
+// On-device all-day telemetry logging to StickS3 LittleFS (1.5 MB flash partition).
+// Pull in the evening via `make -C firmware logs-pull`.
+constexpr bool kTelemetryEnabled = true;
+
 // Optional gentle idle pulse on left_arm when hands are off (default false = silent).
 constexpr bool kIdlePulseEnabled = false;
 constexpr uint32_t kIdlePulseOnMs = 250;

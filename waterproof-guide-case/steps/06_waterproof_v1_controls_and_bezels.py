@@ -794,11 +794,14 @@ def run(_context: str):
         sk_m5bd.isLightBulbOn = False
         _round_bead_edges(cm5b, bm5z, 1, y_m5z0 + 0.70, 0.60, 'm5 bezel bead round')
 
-        # v03 Front M5 Button Protruding (in-situ, Y = -41.50 -> +4.38 mm above bezel / +1.50 mm above palm swell)
-        # + Front M5 Button Low (offset X = -48.0, Y = -40.70 -> +3.58 mm above bezel / +0.70 mm above palm swell)
-        y_m5_sh1 = -21.53
-        y_m5_fl0 = -17.97
-        y_m5_fl_in = -17.15
+        # v05 Snug Full-Flange Front M5 Buttons (ZERO shell/bezel changes!):
+        #   - Front M5 Button Protruding (in-situ, Y = -41.50 -> +4.38 mm above bezel / +1.50 mm above palm swell)
+        #   - Front M5 Button Low (offset X = -48.0, Y = -40.70 -> +3.58 mm above bezel / +0.70 mm above palm swell)
+        #   Restores full-height 18.56 x 13.80 mm (±9.28 x ±6.90) solid unbroken 44.6-deg seating flange
+        #   (Y = -20.85..-17.40 -> 0.40 mm crisp axial seat inside Front Shell cone, zero flex grooves!)
+        y_m5_sh1 = -20.85
+        y_m5_fl0 = -17.40
+        y_m5_fl_in = -16.85
         y_m5_nose_in = -15.80
 
         for m5_cname, m5_xc, y_m5_tip in [
@@ -826,22 +829,22 @@ def run(_context: str):
             pl_mf1 = offset_y_plane(cm5, '%f mm' % y_m5_fl0, name='pl m5 flare1')
             sk_mf1 = cm5.sketches.add(pl_mf1)
             sk_mf1.name = 'sk m5 flare1'
-            p_mf1 = _add_round_rect_xz(sk_mf1, m5_xc, z_m5_btn - 5.85, z_m5_btn + 5.85, 9.28, 2.75, y_m5_fl0)
+            p_mf1 = _add_round_rect_xz(sk_mf1, m5_xc, z_m5_btn - 6.90, z_m5_btn + 6.90, 9.28, 1.50, y_m5_fl0)
 
             lin_mf = cm5.features.loftFeatures.createInput(adsk.fusion.FeatureOperations.JoinFeatureOperation)
             lin_mf.isSolid = True
             lin_mf.loftSections.add(p_mf0)
             lin_mf.loftSections.add(p_mf1)
             lin_mf.participantBodies = [bm5]
-            cm5.features.loftFeatures.add(lin_mf).name = 'm5 44.9deg unbroken flare'
+            cm5.features.loftFeatures.add(lin_mf).name = 'm5 44.6deg full solid flare'
             sk_mf0.isLightBulbOn = False
             sk_mf1.isLightBulbOn = False
 
             sk_mfr = cm5.sketches.add(pl_mf1)
             sk_mfr.name = 'sk m5 flange rim'
-            _add_round_rect_xz(sk_mfr, m5_xc, z_m5_btn - 5.85, z_m5_btn + 5.85, 9.28, 2.75, y_m5_fl0)
+            _add_round_rect_xz(sk_mfr, m5_xc, z_m5_btn - 6.90, z_m5_btn + 6.90, 9.28, 1.50, y_m5_fl0)
             extrude(cm5, profile_by_area(sk_mfr), adsk.fusion.FeatureOperations.JoinFeatureOperation,
-                    '%f mm' % abs(y_m5_fl_in - y_m5_fl0), (0, 1, 0), participants=[bm5], name='m5 flange rim')
+                    '%f mm' % abs(y_m5_fl_in - y_m5_fl0), (0, 1, 0), participants=[bm5], name='m5 solid flange rim')
             sk_mfr.isLightBulbOn = False
 
             pl_mn = offset_y_plane(cm5, '%f mm' % y_m5_fl_in, name='pl m5 nose')
@@ -852,15 +855,7 @@ def run(_context: str):
                     '%f mm' % abs(y_m5_nose_in - y_m5_fl_in), (0, 1, 0), participants=[bm5], name='m5 actuator nose')
             sk_mn.isLightBulbOn = False
 
-            # v23 shallow 0.68 mm skyward-open flex grooves (stops 0.14 mm above ramp!)
-            for sx_m in (-1.0, 1.0):
-                sk_mfx = cm5.sketches.add(pl_mn)
-                sk_mfx.name = 'sk m5 flex'
-                add_poly(sk_mfx, _rect_xz(m5_xc + sx_m * 7.85 - 0.41, m5_xc + sx_m * 7.85 + 0.41,
-                                          z_m5_btn - 4.40, z_m5_btn + 4.40, y_m5_fl_in))
-                extrude(cm5, profile_by_area(sk_mfx), adsk.fusion.FeatureOperations.CutFeatureOperation,
-                        '0.68 mm', (0, -1, 0), participants=[bm5], name='m5 snap flex groove')
-                sk_mfx.isLightBulbOn = False
+            # v05: Flex grooves intentionally removed (solid 18.56 x 13.80 mm unbroken flange -> crisp 0.12 mm/side snap!)
 
             m5_tip_edges = [
                 e for e in bm5.edges
