@@ -41,6 +41,13 @@ enum FallMode : uint8_t {
 
 struct FallParams {
   uint32_t alarm_ms = ski_cfg::kFallAlarmMs;
+  bool require_moving = ski_cfg::kFallRequireMoving;
+  uint32_t move_bucket_ms = ski_cfg::kFallMoveBucketMs;
+  uint8_t move_skip_buckets = ski_cfg::kFallMoveSkipBuckets;
+  uint8_t move_window_buckets = ski_cfg::kFallMoveWindowBuckets;
+  uint8_t move_min_active_buckets = ski_cfg::kFallMoveMinActiveBuckets;
+  float move_accel_delta_g = ski_cfg::kFallMoveAccelDeltaG;
+  float move_gyro_dps = ski_cfg::kFallMoveGyroDps;
   float impact_g = ski_cfg::kFallImpactG;
   float freefall_g = ski_cfg::kFallFreefallG;
   uint32_t freefall_ms = ski_cfg::kFallFreefallMs;
@@ -70,20 +77,31 @@ class FallAlarm {
 
   void reset() {
     alarm_active_ = false;
+    alarm_start_ms_ = 0;
     alarm_until_ms_ = 0;
     have_weightless_ = false;
     have_freefall_ = false;
+    freefall_was_moving_ = false;
     have_impact_ = false;
+    impact_was_moving_ = false;
     have_still_ = false;
     have_spin_ = false;
     have_drop_last_ = false;
     vertical_speed_ = 0.0f;
     up_ = {0.0f, 0.0f, 1.0f};
+    have_move_bucket_ = false;
+    move_bucket_idx_ = 0;
+    for (uint8_t i = 0; i < kMoveRingSize; ++i) move_ring_[i] = 0;
   }
+
+  void cancel() { alarm_active_ = false; }
+  uint32_t alarmStartMs() const { return alarm_start_ms_; }
 
   // Returns true while the fall alarm is active.
   bool update(const Vec3& accel, const Vec3& gyro, uint32_t now_ms) {
+    recordMotion(accel, gyro, now_ms);
     if (detect(accel, gyro, now_ms)) {
+      if (!alarm_active_) alarm_start_ms_ = now_ms;
       alarm_active_ = true;
       alarm_until_ms_ = now_ms + params_.alarm_ms;
     }
@@ -96,6 +114,44 @@ class FallAlarm {
  private:
   static constexpr float kGravity = 9.81f;
   static constexpr float kDegToRad = 3.14159265f / 180.0f;
+  static constexpr uint8_t kMoveRingSize = 16;
+
+  void recordMotion(const Vec3& accel, const Vec3& gyro, uint32_t now_ms) {
+    if (params_.move_bucket_ms == 0) return;
+    const uint32_t b = now_ms / params_.move_bucket_ms;
+    if (!have_move_bucket_) {
+      have_move_bucket_ = true;
+      move_bucket_idx_ = b;
+      for (uint8_t i = 0; i < kMoveRingSize; ++i) move_ring_[i] = 0;
+    } else if (b != move_bucket_idx_) {
+      const uint32_t adv = b - move_bucket_idx_;
+      if (adv >= kMoveRingSize) {
+        for (uint8_t i = 0; i < kMoveRingSize; ++i) move_ring_[i] = 0;
+        move_bucket_idx_ = b;
+      } else {
+        for (uint32_t i = 0; i < adv; ++i) {
+          move_bucket_idx_++;
+          move_ring_[move_bucket_idx_ % kMoveRingSize] = 0;
+        }
+      }
+    }
+    if (fabsf(vecMag(accel) - 1.0f) >= params_.move_accel_delta_g ||
+        vecMag(gyro) >= params_.move_gyro_dps) {
+      move_ring_[move_bucket_idx_ % kMoveRingSize] = 1;
+    }
+  }
+
+  bool wasMovingBeforeDrop() const {
+    if (!params_.require_moving) return true;
+    if (!have_move_bucket_) return false;
+    uint8_t active = 0;
+    const uint8_t end_k = static_cast<uint8_t>(params_.move_skip_buckets + params_.move_window_buckets);
+    for (uint8_t k = params_.move_skip_buckets; k < end_k && k < kMoveRingSize; ++k) {
+      const uint32_t idx = move_bucket_idx_ - k;
+      if (move_ring_[idx % kMoveRingSize]) active++;
+    }
+    return active >= params_.move_min_active_buckets;
+  }
 
   bool detect(const Vec3& accel, const Vec3& gyro, uint32_t now_ms) {
     switch (mode_) {
@@ -103,7 +159,7 @@ class FallAlarm {
         return false;
 
       case kFallImpact:
-        return vecMag(accel) > params_.impact_g;
+        return vecMag(accel) > params_.impact_g && wasMovingBeforeDrop();
 
       case kFallFreefallImpact: {
         const float total = vecMag(accel);
@@ -111,6 +167,7 @@ class FallAlarm {
           if (!have_weightless_) {
             have_weightless_ = true;
             weightless_since_ms_ = now_ms;
+            freefall_was_moving_ = wasMovingBeforeDrop();
           }
           if (now_ms - weightless_since_ms_ >= params_.freefall_ms) {
             have_freefall_ = true;
@@ -122,7 +179,7 @@ class FallAlarm {
         const bool recent = have_freefall_ && (now_ms - last_freefall_ms_ <= params_.lead_up_ms);
         if (total > params_.impact_g && recent) {
           have_freefall_ = false;
-          return true;
+          return freefall_was_moving_ || wasMovingBeforeDrop();
         }
         return false;
       }
@@ -132,6 +189,7 @@ class FallAlarm {
         if (total > params_.impact_g) {
           have_impact_ = true;
           impact_at_ms_ = now_ms;
+          impact_was_moving_ = wasMovingBeforeDrop();
           have_still_ = false;
           return false;
         }
@@ -144,7 +202,7 @@ class FallAlarm {
           if (now_ms - still_since_ms_ >= params_.still_ms) {
             have_impact_ = false;
             have_still_ = false;
-            return true;
+            return impact_was_moving_;
           }
         } else {
           have_still_ = false;
@@ -163,7 +221,7 @@ class FallAlarm {
         const bool recent = have_spin_ && (now_ms - last_spin_ms_ <= params_.lead_up_ms);
         if (vecMag(accel) > params_.impact_g && recent) {
           have_spin_ = false;
-          return true;
+          return wasMovingBeforeDrop();
         }
         return false;
       }
@@ -204,7 +262,7 @@ class FallAlarm {
 
         if (vertical_speed_ < -params_.drop_speed) {
           vertical_speed_ = 0.0f;
-          return true;
+          return wasMovingBeforeDrop();
         }
         return false;
       }
@@ -217,15 +275,18 @@ class FallAlarm {
   FallParams params_;
   uint8_t mode_ = kFallOff;
   bool alarm_active_ = false;
+  uint32_t alarm_start_ms_ = 0;
   uint32_t alarm_until_ms_ = 0;
 
   bool have_weightless_ = false;
   uint32_t weightless_since_ms_ = 0;
   bool have_freefall_ = false;
   uint32_t last_freefall_ms_ = 0;
+  bool freefall_was_moving_ = false;
 
   bool have_impact_ = false;
   uint32_t impact_at_ms_ = 0;
+  bool impact_was_moving_ = false;
   bool have_still_ = false;
   uint32_t still_since_ms_ = 0;
 
@@ -236,6 +297,10 @@ class FallAlarm {
   uint32_t drop_last_ms_ = 0;
   Vec3 up_ = {0.0f, 0.0f, 1.0f};
   float vertical_speed_ = 0.0f;
+
+  bool have_move_bucket_ = false;
+  uint32_t move_bucket_idx_ = 0;
+  uint8_t move_ring_[kMoveRingSize] = {};
 };
 
 }  // namespace ski_ctl

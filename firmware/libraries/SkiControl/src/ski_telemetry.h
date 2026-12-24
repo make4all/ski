@@ -78,6 +78,9 @@ enum FaultEvent : uint8_t {
   kFaultFallStart = 6,
   kFaultFallEnd = 7,
   kFaultStickGlitch = 8,
+  kFaultFlushSlow = 9,         // p0 = flush duration ms, p1 = forced(1)/routine(0), p2 = records queued after
+  kFaultRadioResumeFail = 10,  // p0 = consecutive failed attempts
+  kFaultSleepNoAck = 11,       // guide slept but skier never ACKed; radio left up
 };
 
 enum DemoLogEvent : uint8_t {
@@ -181,9 +184,14 @@ class TelemetryTracker {
   void setSessionId(uint16_t session_id) { session_id_ = session_id; }
   uint16_t sessionId() const { return session_id_; }
 
-  // When flash hits its safety cap (~92%), pause new appends without stalling the control loop.
+  // When flash hits its safety cap (~96%), pause new appends without stalling the control loop.
   void setPaused(bool paused) { paused_ = paused; }
   bool isPaused() const { return paused_; }
+
+  // At 90% flash full, disable passive IMU logging (high-G impacts + heartbeat IMU peaks) while
+  // continuing to record all commands, radio/link events, faults, and non-IMU heartbeats.
+  void setImuLoggingEnabled(bool enabled) { imu_logging_enabled_ = enabled; }
+  bool imuLoggingEnabled() const { return imu_logging_enabled_; }
 
   size_t queuedCount() const { return count_; }
   uint32_t droppedCount() const { return dropped_; }
@@ -339,16 +347,18 @@ class TelemetryTracker {
                    uint8_t fall_mode, uint16_t modes) {
     const float g = vecMag(accel);
     const float dps = vecMag(gyro);
-    if (g > hb_imu_peak_g_) hb_imu_peak_g_ = g;
-    if (dps > hb_imu_peak_dps_) hb_imu_peak_dps_ = dps;
+    if (imu_logging_enabled_) {
+      if (g > hb_imu_peak_g_) hb_imu_peak_g_ = g;
+      if (dps > hb_imu_peak_dps_) hb_imu_peak_dps_ = dps;
 
-    if (g >= kPassiveImpactG &&
-        (!have_impact_log_ || static_cast<int32_t>(now_ms - last_impact_log_ms_) >=
-                                  static_cast<int32_t>(kImpactCooldownMs))) {
-      have_impact_log_ = true;
-      last_impact_log_ms_ = now_ms;
-      logFault(now_ms, kFaultHighGImpact, modes, static_cast<int32_t>(g * 1000.0f),
-               static_cast<int32_t>(dps * 10.0f), fall_alarm_active ? 1 : 0);
+      if (g >= kPassiveImpactG &&
+          (!have_impact_log_ || static_cast<int32_t>(now_ms - last_impact_log_ms_) >=
+                                    static_cast<int32_t>(kImpactCooldownMs))) {
+        have_impact_log_ = true;
+        last_impact_log_ms_ = now_ms;
+        logFault(now_ms, kFaultHighGImpact, modes, static_cast<int32_t>(g * 1000.0f),
+                 static_cast<int32_t>(dps * 10.0f), fall_alarm_active ? 1 : 0);
+      }
     }
 
     if (fall_alarm_active && !fall_active_) {
@@ -706,6 +716,7 @@ class TelemetryTracker {
   uint32_t total_logged_ = 0;
   uint16_t session_id_ = 0;
   bool paused_ = false;
+  bool imu_logging_enabled_ = true;
 
   // Steering gesture state
   int8_t steer_dir_ = 0;

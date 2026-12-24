@@ -5,6 +5,7 @@
 #include <string.h>
 #include <vector>
 
+#include "joystick_unwrap.h"
 #include "ski_alarm_mute.h"
 #include "ski_battery.h"
 #include "ski_config.h"
@@ -12,6 +13,7 @@
 #include "ski_falls.h"
 #include "ski_plan_engine.h"
 #include "ski_protocol.h"
+#include "ski_telemetry.h"
 
 using namespace ski_cfg;
 using namespace ski_ctl;
@@ -114,19 +116,19 @@ static void test_steer1_rabbit_hop() {
   cfg.steer_mode = 1;
   PlanEngine eng(cfg);
 
-  // Sharp right -> R-R-R
+  // Sharp right -> R-R-R (original 40 ms ON / 40 ms OFF = 80 ms SOA, d14-d15)
   auto in = baseInput(0);
   in.x = 1.0f;
   auto o0 = eng.step(in);
   CHECK(o0.hasLabel("SHARP R"));
   CHECK(o0.duty[kChestRight] == kDutyStrong && o0.duty[kChestLeft] == 0);
 
-  // Gap at t=50 ms
+  // Gap at t=50 ms (40..80 ms)
   in.now_ms = 50;
   auto o1 = eng.step(in);
   CHECK(o1.duty[kChestRight] == 0 && o1.duty[kChestLeft] == 0);
 
-  // Medium right -> L-R-R (tap 0 = chest_left, tap 1 = chest_right)
+  // Medium right -> L-R-R (tap 0 = chest_left, tap 1 = chest_right at 80..120 ms)
   in = baseInput(500);
   in.x = 0.65f;
   in.y = 0.65f;
@@ -139,6 +141,61 @@ static void test_steer1_rabbit_hop() {
   CHECK(m1.duty[kChestRight] >= kDutyRabbitLow && m1.duty[kChestLeft] == 0);
 }
 
+static void test_steer6_fast_soft_rabbit() {
+  EngineConfig cfg;
+  cfg.steer_mode = 6;
+  PlanEngine eng(cfg);
+  CHECK(strcmp(steerLabel(6), "RABBIT2") == 0);
+
+  // Sharp right -> R-R-R at d13 urgent, 25 ms ON / 10 ms OFF = 35 ms SOA
+  auto in = baseInput(0);
+  in.x = 1.0f;
+  auto o0 = eng.step(in);
+  CHECK(o0.hasLabel("SHARP R"));
+  CHECK(o0.duty[kChestRight] == kRabbit2DutyHigh && o0.duty[kChestLeft] == 0);
+
+  // Gap at t=30 ms (25..35 ms)
+  in.now_ms = 30;
+  auto o1 = eng.step(in);
+  CHECK(o1.duty[kChestRight] == 0 && o1.duty[kChestLeft] == 0);
+
+  // Tap 1 at t=40 ms (35..60 ms)
+  in.now_ms = 40;
+  auto o2 = eng.step(in);
+  CHECK(o2.duty[kChestRight] == kRabbit2DutyHigh && o2.duty[kChestLeft] == 0);
+
+  // Gentle "a little right" (partial x or upper +y rim) uses gentler kRabbit2DutyLow (d11),
+  // whereas downward -y droop at full x stays full-strength SHARP R with zero left-motor bleed.
+  eng.step(baseInput(200));
+  in = baseInput(300);
+  in.x = 0.42f;
+  in.y = 0.0f;
+  auto calm = eng.step(in);
+  CHECK(calm.hasLabel("GENTLE R"));
+  CHECK(calm.duty[kChestLeft] == kRabbit2DutyLow && calm.duty[kChestRight] == 0);
+
+  eng.step(baseInput(480));
+  in = baseInput(520);
+  in.x = 1.0f;
+  in.y = -0.88f;
+  auto droop = eng.step(in);
+  CHECK(droop.hasLabel("SHARP R"));
+  CHECK(droop.duty[kChestRight] == kRabbit2DutyHigh && droop.duty[kChestLeft] == 0);
+
+  // Medium right -> L-R-R (tap 0 = chest_left at 700..725, tap 1 = chest_right at 735..760)
+  eng.step(baseInput(650));
+  in = baseInput(700);
+  in.x = 0.65f;
+  in.y = 0.65f;
+  auto m0 = eng.step(in);
+  CHECK(m0.hasLabel("RIGHT"));
+  CHECK(m0.duty[kChestLeft] == kRabbit2DutyHigh && m0.duty[kChestRight] == 0);
+
+  in.now_ms = 740;  // step 1 (35..60 ms)
+  auto m1 = eng.step(in);
+  CHECK(m1.duty[kChestRight] == kRabbit2DutyHigh && m1.duty[kChestLeft] == 0);
+}
+
 static void test_steer2_motion_swipe() {
   EngineConfig cfg;
   cfg.steer_mode = 2;
@@ -146,16 +203,16 @@ static void test_steer2_motion_swipe() {
 
   auto in = baseInput(0);
   in.x = 0.9f;
-  auto o0 = eng.step(in);  // 0 ms: lead on chest_left
-  CHECK(o0.duty[kChestLeft] == kDutyRabbitLow && o0.duty[kChestRight] == 0);
+  auto o0 = eng.step(in);  // 0 ms: lead on chest_left (d11)
+  CHECK(o0.duty[kChestLeft] == kSwipeLeadDuty && o0.duty[kChestRight] == 0);
 
-  in.now_ms = 75;  // overlap (73..80 ms): BOTH on
+  in.now_ms = 45;  // overlap (40..50 ms): BOTH on
   auto o1 = eng.step(in);
-  CHECK(o1.duty[kChestLeft] == kDutyRabbitLow && o1.duty[kChestRight] == kDutyStrong);
+  CHECK(o1.duty[kChestLeft] == kSwipeLeadDuty && o1.duty[kChestRight] == kSwipeLandDuty);
 
-  in.now_ms = 100;  // land on chest_right
+  in.now_ms = 75;  // land on chest_right (50..100 ms, d13)
   auto o2 = eng.step(in);
-  CHECK(o2.duty[kChestLeft] == 0 && o2.duty[kChestRight] == kDutyStrong);
+  CHECK(o2.duty[kChestLeft] == 0 && o2.duty[kChestRight] == kSwipeLandDuty);
 }
 
 static void test_steer3_two_arm() {
@@ -167,12 +224,12 @@ static void test_steer3_two_arm() {
   auto in = baseInput(0);
   in.x = -0.9f;
   auto oL = eng.step(in);
-  CHECK(oL.duty[kLeftArm2] == kDutyStrong && oL.duty[kLeftArm] == 0 && oL.hasLabel("LEFT"));
+  CHECK(oL.duty[kLeftArm2] == kTwoArmDuty && oL.duty[kLeftArm] == 0 && oL.hasLabel("LEFT"));
 
   in = baseInput(20);
   in.x = 0.9f;
   auto oR = eng.step(in);
-  CHECK(oR.duty[kRightArm] == kDutyStrong && oR.hasLabel("RIGHT"));
+  CHECK(oR.duty[kRightArm] == kTwoArmDuty && oR.hasLabel("RIGHT"));
 
   // Up/Down ignored in 2-ARM
   in = baseInput(40);
@@ -180,7 +237,7 @@ static void test_steer3_two_arm() {
   auto oU = eng.step(in);
   CHECK(allOff(oU));
 
-  // E-Stop hits BOTH arms in 2-ARM (a click buzzes for the 1 s minimum)
+  // E-Stop hits BOTH arms at full d15 in 2-ARM (a click buzzes for the 1 s minimum)
   in = baseInput(60);
   in.btn_a = true;
   auto oE = eng.step(in);
@@ -197,79 +254,185 @@ static void test_steer4_phantom_power_law_pan() {
   cfg.steer_mode = 4;
   PlanEngine eng(cfg);
 
-  // Straight ahead (u=0.5): symmetric power-law d13 on both chest motors
+  // Pure vertical push (|x| < deadzone) is ignored — no accidental dual-chest buzz
   auto in = baseInput(100);
   in.y = 1.0f;
   auto c = eng.step(in);
-  CHECK(c.hasLabel("STRAIGHT"));
-  CHECK(c.duty[kChestLeft] == 13 && c.duty[kChestRight] == 13);
+  CHECK(allOff(c) && c.hasLabel("READY"));
 
-  // Moderate left (45 deg -> u=0.25): left stronger (d14) than right (d12 >= d10)
+  // Upper-left +y ("a little left", u ~ 0.275): left stronger (d13) than right (d11)
   in = baseInput(120);
-  in.x = -0.5f;
-  in.y = 0.5f;
+  in.x = -0.65f;
+  in.y = 0.65f;
   auto gl = eng.step(in);
-  CHECK(gl.hasLabel("SHARP L"));
+  CHECK(gl.hasLabel("PAN L"));
   CHECK(gl.duty[kChestLeft] > gl.duty[kChestRight]);
-  CHECK(gl.duty[kChestLeft] == 14 && gl.duty[kChestRight] == 12);
+  CHECK(gl.duty[kChestLeft] == 13 && gl.duty[kChestRight] == 11);
 
-  // Hard left (u=0.0): pure chest_left d15, chest_right OFF
+  // Hard left with downward -y thumb droop (u=0.0): pure chest_left d13, chest_right OFF
   in = baseInput(140);
   in.x = -1.0f;
-  in.y = 0.0f;
+  in.y = -0.88f;
   auto hl = eng.step(in);
-  CHECK(hl.duty[kChestLeft] == 15 && hl.duty[kChestRight] == 0);
+  CHECK(hl.hasLabel("SHARP L"));
+  CHECK(hl.duty[kChestLeft] == 13 && hl.duty[kChestRight] == 0);
 
-  // Hard right (u=1.0): pure chest_right d15, chest_left OFF
+  // Hard right (u=1.0): pure chest_right d13, chest_left OFF, and pulses OFF in hold gap
   in = baseInput(160);
   in.x = 1.0f;
   in.y = 0.0f;
   auto hr = eng.step(in);
   CHECK(hr.hasLabel("SHARP R"));
-  CHECK(hr.duty[kChestLeft] == 0 && hr.duty[kChestRight] == 15);
+  CHECK(hr.duty[kChestLeft] == 0 && hr.duty[kChestRight] == 13);
+
+  in.now_ms = 160 + 260;  // inside 220..380 ms OFF beat
+  auto hr_gap = eng.step(in);
+  CHECK(hr_gap.hasLabel("SHARP R") && allOff(hr_gap));
+
+  in.now_ms = 160 + 400;  // second ON beat (380..600 ms)
+  auto hr_beat2 = eng.step(in);
+  CHECK(hr_beat2.duty[kChestLeft] == 0 && hr_beat2.duty[kChestRight] == 13);
 }
 
 static void test_steer5_dynamic_between_tactor_pan() {
   EngineConfig cfg;
   cfg.steer_mode = 5;
-  cfg.dyn_pan_period_ms = 1000;
-  cfg.dyn_pan_ramp_ms = 100;
-  PlanEngine eng(cfg);
+  PlanEngine eng(cfg);  // defaults: 600 ms period, 60 ms ramp, d10..d13
 
-  // Hard left (on-tactor): solid chest_left d15, chest_right OFF
-  auto in = baseInput(100);
+  // Pure vertical push (|x| < deadzone) is silent
+  auto in = baseInput(50);
+  in.y = 1.0f;
+  CHECK(allOff(eng.step(in)));
+
+  // Hard left (including -y thumb droop): pure chest_left d13 pulsing 220 ON / 160 OFF, chest_right OFF
+  in = baseInput(100);
   in.x = -1.0f;
+  in.y = -0.85f;
   auto hl = eng.step(in);
   CHECK(hl.hasLabel("SHARP L"));
-  CHECK(hl.duty[kChestLeft] == 15 && hl.duty[kChestRight] == 0);
+  CHECK(hl.duty[kChestLeft] == 13 && hl.duty[kChestRight] == 0);
+  in.now_ms = 100 + 260;  // OFF gap
+  CHECK(allOff(eng.step(in)));
+  in.now_ms = 100 + 400;  // next ON beat
+  auto hl2 = eng.step(in);
+  CHECK(hl2.duty[kChestLeft] == 13 && hl2.duty[kChestRight] == 0);
 
-  // Straight ahead (u=0.5): 400 ms L dwell -> 100 ms ramp -> 400 ms R dwell -> 100 ms ramp
-  uint32_t t0 = 1000;
-  in = baseInput(t0); in.y = 1.0f;
-  auto dl = eng.step(in);
-  in.now_ms = t0 + 450;
-  auto r1 = eng.step(in);
-  in.now_ms = t0 + 600;
-  auto dr = eng.step(in);
-  in.now_ms = t0 + 950;
-  auto r2 = eng.step(in);
-  CHECK(dl.hasLabel("STRAIGHT"));
-  CHECK(dl.duty[kChestLeft] == 15 && dl.duty[kChestRight] == 0);
-  CHECK(r1.duty[kChestLeft] == 13 && r1.duty[kChestRight] == 13);
-  CHECK(dr.duty[kChestLeft] == 0 && dr.duty[kChestRight] == 15);
-  CHECK(r2.duty[kChestLeft] == 13 && r2.duty[kChestRight] == 13);
-
-  // Moderate left (45 deg -> u=0.25): dwells 600 ms on L vs 200 ms on R
+  // Upper-left +y ("a little left", x=-0.65, y=+0.65 -> u ~ 0.275): dwells ~348 ms on L vs ~132 ms on R
   PlanEngine eng_l(cfg);
   uint32_t t1 = 2000;
-  in = baseInput(t1); in.x = -0.4f; in.y = 0.4f;
-  CHECK(eng_l.step(in).duty[kChestLeft] == 15);
-  in.now_ms = t1 + 550;  // still dwelling on left (dwell_a = 600 ms)
-  auto at550 = eng_l.step(in);
-  CHECK(at550.duty[kChestLeft] == 15 && at550.duty[kChestRight] == 0);
-  in.now_ms = t1 + 750;  // dwelling on right (600..700 ramp, 700..900 right dwell)
-  auto at750 = eng_l.step(in);
-  CHECK(at750.duty[kChestLeft] == 0 && at750.duty[kChestRight] == 15);
+  in = baseInput(t1); in.x = -0.65f; in.y = 0.65f;
+  auto d0 = eng_l.step(in);
+  CHECK(d0.hasLabel("DYN L") && d0.duty[kChestLeft] == 13 && d0.duty[kChestRight] == 0);
+  in.now_ms = t1 + 320;  // still dwelling on left (dwell_a = 348 ms)
+  auto at320 = eng_l.step(in);
+  CHECK(at320.duty[kChestLeft] == 13 && at320.duty[kChestRight] == 0);
+  in.now_ms = t1 + 450;  // dwelling on right (348..408 ramp, 408..540 right dwell)
+  auto at450 = eng_l.step(in);
+  CHECK(at450.duty[kChestLeft] == 0 && at450.duty[kChestRight] == 13);
+}
+
+static void test_steer_droop_immunity_soft_pos_y_and_hold_pulsing() {
+  // 1. Diagonal -y thumb droop (x=-1.0, y=-0.88, typical Dec-23 ski log left push)
+  //    must NEVER activate the opposite-side motor in single-target modes (1, 3, 4, 5, 6),
+  //    and every mode (1..6) must pulse into >= 3 distinct beats during a 1200 ms hold.
+  for (uint8_t mode = 1; mode <= kNumSteerModes; ++mode) {
+    EngineConfig cfg;
+    cfg.steer_mode = mode;
+    PlanEngine eng(cfg);
+
+    uint32_t on_transitions = 0;
+    uint32_t off_samples = 0;
+    bool prev_any = false;
+    for (uint32_t t = 0; t < 1200; t += 5) {
+      StepInput in = baseInput(1000 + t);
+      in.x = -1.0f;
+      in.y = -0.88f;
+      StepOutput out = eng.step(in);
+      if (mode != 2) {
+        // SWIPE (mode 2) intentionally leads on chest_right before landing on chest_left;
+        // all other modes must have ZERO opposite-side bleed on hard down-left pushes!
+        CHECK(out.duty[kChestRight] == 0);
+        CHECK(out.duty[kRightArm] == 0);
+      }
+      bool any = false;
+      for (uint8_t m = 0; m < kMotorCount; ++m) any = any || (out.duty[m] > 0);
+      if (any && !prev_any) on_transitions++;
+      if (!any) off_samples++;
+      prev_any = any;
+    }
+    CHECK(on_transitions >= 3);
+    CHECK(off_samples >= 20);
+  }
+
+  // 2. "+y" upper-rim ("a little left", x=-0.45, y=+0.80) produces gentler / partial cues across modes
+  {
+    EngineConfig cfg;
+    cfg.steer_mode = 3;  // 2-ARM: gentle d10 vs firm d13
+    PlanEngine eng(cfg);
+    StepInput soft = baseInput(100);
+    soft.x = -0.45f;
+    soft.y = 0.80f;
+    StepOutput o_soft = eng.step(soft);
+    CHECK(o_soft.hasLabel("GENTLE L") && o_soft.duty[kLeftArm] == kDutyWeak);
+
+    eng.step(baseInput(200));
+    StepInput hard = baseInput(300);
+    hard.x = -1.0f;
+    hard.y = -0.70f;
+    StepOutput o_hard = eng.step(hard);
+    CHECK(o_hard.hasLabel("LEFT") && o_hard.duty[kLeftArm] == kTwoArmDuty);
+  }
+}
+
+static void test_joystick_unwrap_sustained_rail_hold() {
+  JoystickUnwrapAxis ax;
+  uint32_t wraps = 0;
+
+  // Approach negative (left) rail at 200 Hz (5 ms), then overflow int8 (-145 -> +111) for 2 full seconds
+  // (400 consecutive reads). Must stay clamped at -127 the entire hold (no 20 ms give-up flip!).
+  CHECK(ax.step(0, true, wraps) == 0);
+  CHECK(ax.step(-45, true, wraps) == -45);
+  CHECK(ax.step(-90, true, wraps) == -90);
+  for (int i = 0; i < 400; ++i) {
+    const int8_t wrapped_raw = static_cast<int8_t>(97 + (i % 20));  // +97..+116
+    CHECK(ax.step(wrapped_raw, true, wraps) == -127);
+  }
+  CHECK(wraps == 400);
+
+  // Release back onto normal negative range and through centre to hard right
+  CHECK(ax.step(-115, true, wraps) == -115);
+  CHECK(ax.step(-40, true, wraps) == -40);
+  CHECK(ax.step(5, true, wraps) == 5);
+  CHECK(ax.step(95, true, wraps) == 95);
+  // Symmetric positive-rail wrap (+145 -> -111) stays clamped at +127 until genuine release
+  for (int i = 0; i < 120; ++i) {
+    CHECK(ax.step(-111, true, wraps) == 127);
+  }
+  CHECK(ax.step(0, true, wraps) == 0);
+  CHECK(ax.step(80, true, wraps) == 80);
+
+  // After a >60 ms poll gap (recent=false), latch resets and believes fresh reading
+  CHECK(ax.step(100, true, wraps) == 100);
+  CHECK(ax.step(-105, true, wraps) == 127);
+  CHECK(ax.step(-60, false, wraps) == -60);
+}
+
+static void test_joystick_unwrap_real_flick_releases_latch() {
+  JoystickUnwrapAxis ax;
+  uint32_t wraps = 0;
+  CHECK(ax.step(-110, true, wraps) == -110);
+  CHECK(ax.step(100, true, wraps) == -127);  // genuine overflow: latched
+  // Real thumb now at +40 (not an overflow value): must be believed, and stay believed.
+  CHECK(ax.step(40, true, wraps) == 40);
+  CHECK(ax.step(45, true, wraps) == 45);
+  // Backstop: a latch never lasts forever.
+  JoystickUnwrapAxis bx;
+  CHECK(bx.step(-110, true, wraps) == -110);
+  bool released = false;
+  for (int i = 0; i < 2100; ++i) {
+    if (bx.step(100, true, wraps) == 100) { released = true; break; }
+  }
+  CHECK(released);
 }
 
 static void test_speed4_parking_sensor_accelerando_ritardando() {
@@ -376,7 +539,7 @@ static void test_speed_modes_1_2_3_and_4motor_fallback() {
   in.btn_top = true;
   auto sw0 = e2.step(in);
   CHECK(sw0.duty[kLeftArm] == kDutySwipeSoft && sw0.duty[kLeftArm2] == 0);
-  in.now_ms = 100;
+  in.now_ms = 75;
   auto sw1 = e2.step(in);
   CHECK(sw1.duty[kLeftArm] == 0 && sw1.duty[kLeftArm2] == kDutyStrong);
 
@@ -430,9 +593,14 @@ static void test_estop_modes_default_and_latch_disabled() {
   in.btn_bottom = true;
   auto o1 = e1.step(in);
   CHECK(o1.hasLabel("E-STOP") && o1.duty[kRightArm] == kDutyStrong);
-  // Still buzzing just short of 1 s after a click, off at 1 s
+  // Still pulsing just short of 1 s after a click (110 ms ON / 50 ms OFF on right_arm only), off at 1 s
   auto o1_rel = e1.step(baseInput(50));
-  CHECK(o1_rel.hasLabel("E-STOP") && o1_rel.duty[kRightArm] == kDutyStrong);
+  CHECK(o1_rel.hasLabel("E-STOP") && o1_rel.duty[kRightArm] == kDutyStrong &&
+        o1_rel.duty[kChestLeft] == 0 && o1_rel.duty[kLeftArm] == 0);
+  auto o1_gap = e1.step(baseInput(120));  // inside 110..160 ms OFF break
+  CHECK(o1_gap.hasLabel("E-STOP") && o1_gap.duty[kRightArm] == 0);
+  auto o1_on2 = e1.step(baseInput(170));  // second pulse (160..270 ms)
+  CHECK(o1_on2.hasLabel("E-STOP") && o1_on2.duty[kRightArm] == kDutyStrong);
   CHECK(e1.step(baseInput(999)).duty[kRightArm] == kDutyStrong);
   auto o1_end = e1.step(baseInput(1000));
   CHECK(allOff(o1_end) && o1_end.hasLabel("READY"));
@@ -481,43 +649,93 @@ static void test_estop_modes_default_and_latch_disabled() {
 }
 
 static void test_sleep_check_sweep_and_remote_sync() {
+  // 1. Default direct auto-sleep: 2 min (120 s) when connected, 3 min (180 s) when disconnected
+  {
+    PlanEngine eng;  // default config: sleep_timeout_ms=120000, sleep_disconnected_timeout_ms=180000, prompt=0
+    eng.step(baseInput(1000));
+    CHECK(!eng.isSleeping());
+
+    // Still awake just before 2 min
+    auto pre = eng.step(baseInput(120999));
+    CHECK(!pre.just_slept && !eng.isSleeping() && !pre.sleep_prompt_just_started);
+
+    // At 2 min idle (connected) -> auto-sleeps directly (no prompt storm!)
+    auto sl = eng.step(baseInput(121000));
+    CHECK(sl.just_slept && eng.isSleeping() && eng.sleepSeq() == 1 && allOff(sl));
+    CHECK(!sl.sleep_prompt_just_started);
+
+    // Stays asleep on subsequent idle ticks
+    auto still = eng.step(baseInput(122000));
+    CHECK(eng.isSleeping() && !still.just_slept && !still.just_woke);
+
+    // Any stick deflection wakes immediately
+    auto in = baseInput(123000);
+    in.x = 0.8f;
+    auto wk = eng.step(in);
+    CHECK(wk.just_woke && !eng.isSleeping() && eng.wakeSeq() == 1);
+
+    // Disconnected auto-sleep: stays awake at 2 min, sleeps once at 3 min (no 200 Hz storm!)
+    eng.step(baseInput(200000, false));
+    CHECK(!eng.isSleeping());
+    auto d2 = eng.step(baseInput(320000, false));  // +120 s: still awake while disconnected
+    CHECK(!eng.isSleeping() && !d2.sleep_prompt_just_started);
+    auto d3 = eng.step(baseInput(380000, false));  // +180 s: auto-sleeps cleanly
+    CHECK(d3.just_slept && eng.isSleeping() && !d3.sleep_prompt_just_started);
+    auto d3b = eng.step(baseInput(380005, false));
+    CHECK(eng.isSleeping() && !d3b.just_slept && !d3b.sleep_prompt_just_started);
+  }
+
+  // 2. Legacy opt-in prompt mode (when sleep_prompt_ms > 0) + regression checks for Bug #1 & Bug #2
   EngineConfig cfg;
   cfg.sleep_timeout_ms = 5000;
   cfg.sleep_prompt_ms = 2000;
   PlanEngine eng(cfg);
 
   eng.step(baseInput(0));
-  auto pr = eng.step(baseInput(5000));
+  // Bug #1 regression: disconnected idle must NEVER storm sleep prompts
+  auto disc_idle = eng.step(baseInput(5000, false));
+  CHECK(!disc_idle.sleep_prompt_just_started);
+
+  // Connected idle after 5 s prompts once
+  eng.step(baseInput(6000, true));  // reconnect
+  auto pr = eng.step(baseInput(11000, true));
   CHECK(pr.sleep_prompt_just_started);
   CHECK(!eng.isSleeping());
 
   // Double-click Stick Click inside 2 s window confirms opt-in sleep
-  auto in = baseInput(5200); in.click = true; eng.step(in);
-  in = baseInput(5250); in.click = false; eng.step(in);
-  in = baseInput(5400); in.click = true;
+  auto in = baseInput(11200); in.click = true; eng.step(in);
+  in = baseInput(11250); in.click = false; eng.step(in);
+  in = baseInput(11400); in.click = true;
   auto sl = eng.step(in);
   CHECK(sl.just_slept && eng.isSleeping() && eng.sleepSeq() == 1 && allOff(sl));
 
-  // Any stick movement wakes cleanly & increments wake_seq
-  in = baseInput(6000); in.x = 0.8f;
+  // Bug #2 regression: holding the confirm button 45 ms later must NOT immediately wake!
+  in = baseInput(11445); in.click = true;
+  auto held = eng.step(in);
+  CHECK(eng.isSleeping() && !held.just_woke);
+
+  // Releasing click and pressing again (or moving the stick) wakes cleanly
+  in = baseInput(11500); in.click = false; eng.step(in);
+  CHECK(eng.isSleeping());
+  in = baseInput(12000); in.x = 0.8f;
   auto wk = eng.step(in);
   CHECK(wk.just_woke && !eng.isSleeping() && eng.wakeSeq() == 1);
 
   // Remote skier sleep sync (BOOT button)
-  CHECK(eng.setRemoteSleep(true, 6100));
+  CHECK(eng.setRemoteSleep(true, 12100));
   CHECK(eng.isSleeping());
-  CHECK(!eng.setRemoteSleep(true, 6120));  // idempotent
-  CHECK(eng.setRemoteSleep(false, 6200));
+  CHECK(!eng.setRemoteSleep(true, 12120));  // idempotent
+  CHECK(eng.setRemoteSleep(false, 12200));
   CHECK(!eng.isSleeping());
 
   // Double-click outside prompt window runs 5-motor check sweep
-  in = baseInput(7000); in.click = true; eng.step(in);
-  in = baseInput(7050); in.click = false; eng.step(in);
-  in = baseInput(7200); in.click = true;
+  in = baseInput(13000); in.click = true; eng.step(in);
+  in = baseInput(13050); in.click = false; eng.step(in);
+  in = baseInput(13200); in.click = true;
   auto sw = eng.step(in);
   CHECK(sw.check_result == CheckResult::kOk);
   CHECK(sw.duty[kChestLeft] == kDutyMedium);
-  in = baseInput(7200 + 180 * 4 + 10);
+  in = baseInput(13200 + 180 * 4 + 10);
   auto sw4 = eng.step(in);
   CHECK(sw4.duty[kRightArm] == kDutyMedium);
 }
@@ -567,29 +785,73 @@ static void test_setup_mode_5_steps_and_faults() {
 }
 
 static void test_falls_and_battery_and_low_batt_haptic() {
-  // Impact detector
+  // Helper: feed sustained skiing chatter/carving (oscillating vertical bumps + yaw turns)
+  auto feedSkiMotion = [](FallAlarm& a, uint32_t start_ms, uint32_t dur_ms) {
+    for (uint32_t t = start_ms; t < start_ms + dur_ms; t += 100) {
+      const float az = ((t / 100) % 2 == 0) ? 1.30f : 0.75f;
+      const float gz = ((t / 200) % 2 == 0) ? 90.0f : -90.0f;
+      a.update({0.0f, 0.0f, az}, {0.0f, 0.0f, gz}, t);
+    }
+  };
+
+  // Emergency Full-Body Siren (Fall & Link-Loss): alternates Chest+R <-> L-Arms+R at 2.5 Hz,
+  // hitting all 5 motors across two beats while never exceeding 3 simultaneous motors.
+  {
+    uint8_t b0[kMotorCount], gap[kMotorCount], b1[kMotorCount];
+    applyEmergencySiren(b0, 10, true);
+    applyEmergencySiren(gap, 170, true);
+    applyEmergencySiren(b1, 210, true);
+    CHECK(b0[kChestLeft] == kDutyStrong && b0[kChestRight] == kDutyStrong && b0[kRightArm] == kDutyStrong);
+    CHECK(b0[kLeftArm] == 0 && b0[kLeftArm2] == 0);
+    for (uint8_t i = 0; i < kMotorCount; ++i) CHECK(gap[i] == 0);
+    CHECK(b1[kLeftArm] == kDutyStrong && b1[kLeftArm2] == kDutyStrong && b1[kRightArm] == kDutyStrong);
+    CHECK(b1[kChestLeft] == 0 && b1[kChestRight] == 0);
+  }
+
+  // Moving-Only Gate: standing still and dropping handheld onto strap MUST be ignored!
+  {
+    FallAlarm ff_still(kFallFreefallImpact);
+    for (uint32_t t = 0; t < 4000; t += 100) {
+      CHECK(!ff_still.update({0, 0, 1.0f}, {0, 0, 0}, t));
+    }
+    CHECK(!ff_still.update({0, 0, 0.2f}, {0, 0, 0}, 4100));
+    CHECK(!ff_still.update({0, 0, 0.2f}, {0, 0, 0}, 4180));
+    CHECK(!ff_still.update({0, 0, 4.0f}, {0, 0, 0}, 4300));  // stationary drop ignored!
+  }
+
+  // Moving-Only Gate: skiing motion followed by freefall+impact triggers, and cancel() stops it
+  {
+    FallAlarm ff_move(kFallFreefallImpact);
+    feedSkiMotion(ff_move, 0, 3000);
+    CHECK(!ff_move.update({0, 0, 1.0f}, {0, 0, 0}, 3200));
+    CHECK(!ff_move.update({0, 0, 0.2f}, {0, 0, 0}, 3500));
+    CHECK(!ff_move.update({0, 0, 0.2f}, {0, 0, 0}, 3580));
+    CHECK(ff_move.update({0, 0, 3.5f}, {0, 0, 0}, 3700));
+    CHECK(ff_move.alarmStartMs() == 3700);
+    ff_move.cancel();
+    CHECK(!ff_move.update({0, 0, 1.0f}, {0, 0, 0}, 3800));
+  }
+
+  // Impact detector (with skiing motion)
   FallAlarm fa(kFallImpact);
-  CHECK(!fa.update({0, 0, 1.0f}, {0, 0, 0}, 0));
-  CHECK(fa.update({0, 0, 3.5f}, {0, 0, 0}, 100));
-  CHECK(fa.update({0, 0, 1.0f}, {0, 0, 0}, 4900));
-  CHECK(!fa.update({0, 0, 1.0f}, {0, 0, 0}, 5200));
+  feedSkiMotion(fa, 0, 3000);
+  CHECK(!fa.update({0, 0, 1.0f}, {0, 0, 0}, 3200));
+  CHECK(fa.update({0, 0, 3.5f}, {0, 0, 0}, 3500));
+  CHECK(fa.update({0, 0, 1.0f}, {0, 0, 0}, 8400));
+  CHECK(!fa.update({0, 0, 1.0f}, {0, 0, 0}, 8600));
 
-  // Freefall + impact
-  FallAlarm ff(kFallFreefallImpact);
-  CHECK(!ff.update({0, 0, 0.2f}, {0, 0, 0}, 0));
-  CHECK(!ff.update({0, 0, 0.2f}, {0, 0, 0}, 70));
-  CHECK(ff.update({0, 0, 3.5f}, {0, 0, 0}, 200));
-
-  // Spin + impact
+  // Spin + impact (with skiing motion)
   FallAlarm sp(kFallSpinImpact);
-  CHECK(!sp.update({0, 0, 1.0f}, {350, 0, 0}, 0));
-  CHECK(sp.update({0, 0, 3.5f}, {0, 0, 0}, 200));
+  feedSkiMotion(sp, 0, 3000);
+  CHECK(!sp.update({0, 0, 1.0f}, {350, 0, 0}, 3500));
+  CHECK(sp.update({0, 0, 3.5f}, {0, 0, 0}, 3700));
 
-  // Vertical drop
+  // Vertical drop (with skiing motion)
   FallAlarm vd(kFallVerticalDrop);
-  CHECK(!vd.update({0, 0, 1.0f}, {0, 0, 0}, 0));
+  feedSkiMotion(vd, 0, 3000);
+  CHECK(!vd.update({0, 0, 1.0f}, {0, 0, 0}, 3400));
   bool dropped = false;
-  for (uint32_t t = 20; t <= 400; t += 20) {
+  for (uint32_t t = 3420; t <= 3800; t += 20) {
     if (vd.update({0, 0, 0.1f}, {0, 0, 0}, t)) dropped = true;
   }
   CHECK(dropped);
@@ -635,7 +897,7 @@ static void test_uint32_wraparound() {
 // The learning walkthrough: every segment must produce its cue under every Setup combination, and
 // leave motors quiet before the next one starts so cues never blur together.
 static void test_demo_walkthrough_all_settings() {
-  for (uint8_t steer = 1; steer <= 5; ++steer) {
+  for (uint8_t steer = 1; steer <= 6; ++steer) {
     for (uint8_t speed = 1; speed <= 4; ++speed) {
       for (uint8_t stopBtn = 1; stopBtn <= 2; ++stopBtn) {
         EngineConfig cfg;
@@ -708,6 +970,153 @@ static void test_demo_sleep_wake_counters() {
   CHECK(eng.wakeSeq() == 1);
 }
 
+static void test_telemetry_commands_and_heartbeat() {
+  TelemetryTracker tel;
+  tel.begin(7);
+  const uint16_t modes = packModes(1, 1, 1, 4, 1);
+  tel.logBoot(100, 1, modes, 0x0B, 0);
+
+  EngineConfig cfg;
+  cfg.steer_mode = 1;
+  cfg.speed_mode = 4;
+  cfg.sleep_timeout_ms = 0;
+  PlanEngine eng(cfg);
+
+  auto stepAt = [&](uint32_t t, float x, float y, bool blue, bool red, bool click, bool btnA) {
+    StepInput in = baseInput(t);
+    in.x = x;
+    in.y = y;
+    in.btn_top = blue;
+    in.btn_bottom = red;
+    in.click = click;
+    in.btn_a = btnA;
+    StepOutput out = eng.step(in);
+    tel.onControlStep(in, out, eng.steerMode(), eng.stopButton(), eng.estopMode(), eng.speedMode(),
+                      eng.fallMode());
+  };
+
+  // Steering RIGHT + simultaneous FASTER
+  stepAt(1000, 0.0f, 0.0f, false, false, false, false);
+  stepAt(1050, 0.6f, 0.3f, false, false, false, false);
+  stepAt(1150, 0.9f, -0.2f, true, false, false, false);
+  stepAt(1250, 0.0f, 0.0f, false, false, false, false);
+  // Let FASTER tap-to-complete finish
+  stepAt(2900, 0.0f, 0.0f, false, false, false, false);
+
+  // Non-emergency STOP tap
+  stepAt(3000, 0.0f, 0.0f, false, false, true, false);
+  stepAt(3100, 0.0f, 0.0f, false, false, false, false);
+  stepAt(4200, 0.0f, 0.0f, false, false, false, false);
+
+  // E-Stop START + END
+  stepAt(5000, 0.0f, 0.0f, false, false, false, true);
+  stepAt(5200, 0.0f, 0.0f, false, false, false, false);
+  stepAt(6200, 0.0f, 0.0f, false, false, false, false);
+
+  // Skier reboot detection + link transitions
+  tel.onLinkState(1000, true, false, modes);
+  tel.onRxStatus(1050, modes, -58, 4, 25000, false);
+  tel.onRxStatus(1100, modes, -62, 6, 400, false);  // uptime stepped backward -> skier reboot!
+  tel.onLinkState(2000, false, false, modes);
+  tel.onLinkState(3500, true, false, modes);
+
+  // Heartbeat with cold temp (-15.5 C) and IMU peak
+  tel.onImuSample(4000, {0.0f, 0.0f, 3.1f}, {0.0f, 180.0f, 0.0f}, false, kFallOff, modes);
+  HeartbeatInput hb;
+  hb.now_ms = 6500;
+  hb.connected = true;
+  hb.packed_modes = modes;
+  hb.batt_pct = 84;
+  hb.batt_mv = 4020;
+  hb.temp_c = -15.5f;
+  hb.loop_max_us = 340;
+  CHECK(tel.maybeEmitHeartbeat(hb));
+  CHECK(!tel.maybeEmitHeartbeat(hb));  // throttled until +5000 ms
+
+  // Flush deferral while motor active vs idle
+  CHECK(!tel.shouldFlush(40000, 0, true));   // deferred during active motor command
+  CHECK(tel.shouldFlush(40000, 0, false));   // flushes once idle
+
+  LogRecord recs[64];
+  const size_t n = tel.drain(recs, 64);
+  CHECK(n >= 10);
+
+  bool sawBoot = false, sawSteerR = false, sawFaster = false, sawStop = false;
+  bool sawEstopStart = false, sawEstopEnd = false, sawReboot = false, sawImpact = false, sawHb = false;
+  for (size_t i = 0; i < n; ++i) {
+    CHECK(recs[i].magic == kLogMagic && recs[i].version == kLogVersion && recs[i].session_id == 7);
+    const auto t = static_cast<RecType>(recs[i].type);
+    if (t == RecType::kBoot) sawBoot = true;
+    if (t == RecType::kSteer && (recs[i].flags & 0x01) && (recs[i].flags & 0x04)) {
+      sawSteerR = true;
+      CHECK(recs[i].p0 == 200);
+      CHECK((recs[i].p1 & 0xFFFF) == 900);  // peak_x = 0.90
+    }
+    if (t == RecType::kSpeed && !(recs[i].flags & 0x01) && (recs[i].flags & 0x04)) sawFaster = true;
+    if (t == RecType::kStop) sawStop = true;
+    if (t == RecType::kEstop && !(recs[i].flags & 0x80)) sawEstopStart = true;
+    if (t == RecType::kEstop && (recs[i].flags & 0x80)) {
+      sawEstopEnd = true;
+      CHECK(recs[i].p0 >= 1000);
+    }
+    if (t == RecType::kLink && recs[i].flags == kLinkSkierReboot) sawReboot = true;
+    if (t == RecType::kFault && recs[i].flags == kFaultHighGImpact) sawImpact = true;
+    if (t == RecType::kHeartbeat) {
+      sawHb = true;
+      const uint32_t p0u = static_cast<uint32_t>(recs[i].p0);
+      const uint32_t p2u = static_cast<uint32_t>(recs[i].p2);
+      CHECK((p0u & 0xFFFFU) == 4020U);
+      CHECK(((p0u >> 16) & 0xFFU) == 84U);
+      CHECK(fabsf(decodeTempC(static_cast<uint8_t>((p0u >> 24) & 0xFFU)) - (-15.5f)) < 0.01f);
+      CHECK((p2u & 0xFFFU) == 310U);  // 3.10 g
+    }
+  }
+  CHECK(sawBoot && sawSteerR && sawFaster && sawStop && sawEstopStart && sawEstopEnd && sawReboot &&
+        sawImpact && sawHb);
+}
+
+static void test_telemetry_90pct_imu_cutoff() {
+  TelemetryTracker tel;
+  tel.begin(9);
+  const uint16_t modes = packModes(1, 1, 1, 1, kFallImpact);
+
+  // At >=90% flash full, disable passive IMU logging while keeping commands & rest running.
+  tel.setImuLoggingEnabled(false);
+  tel.onImuSample(1000, {0, 0, 4.0f}, {0, 250.0f, 0}, false, kFallOff, modes);
+  // Active Fall Alarm (when user enabled fall detection) still logs!
+  tel.onImuSample(1200, {0, 0, 4.0f}, {0, 250.0f, 0}, true, kFallImpact, modes);
+  tel.onImuSample(6200, {0, 0, 1.0f}, {0, 0, 0}, false, kFallImpact, modes);
+  // Commands and heartbeats still log, with heartbeat IMU fields at 0.
+  tel.logCheck(2000, true, modes, -55, 3);
+  HeartbeatInput hb;
+  hb.now_ms = 6500;
+  hb.connected = true;
+  hb.packed_modes = modes;
+  hb.batt_pct = 50;
+  hb.batt_mv = 3800;
+  hb.temp_c = 22.0f;
+  CHECK(tel.maybeEmitHeartbeat(hb));
+
+  LogRecord recs[32];
+  const size_t n = tel.drain(recs, 32);
+  bool sawPassiveImpact = false, sawFallStart = false, sawFallEnd = false, sawCheck = false, sawHb = false;
+  for (size_t i = 0; i < n; ++i) {
+    const auto t = static_cast<RecType>(recs[i].type);
+    if (t == RecType::kFault && recs[i].flags == kFaultHighGImpact) sawPassiveImpact = true;
+    if (t == RecType::kFault && recs[i].flags == kFaultFallStart) sawFallStart = true;
+    if (t == RecType::kFault && recs[i].flags == kFaultFallEnd) sawFallEnd = true;
+    if (t == RecType::kCheck) sawCheck = true;
+    if (t == RecType::kHeartbeat) {
+      sawHb = true;
+      const uint32_t p2u = static_cast<uint32_t>(recs[i].p2);
+      CHECK((p2u & 0xFFFU) == 0U);           // imu_peak_g zeroed
+      CHECK(((p2u >> 12) & 0x3FFU) == 0U);   // imu_peak_dps zeroed
+    }
+  }
+  CHECK(!sawPassiveImpact);
+  CHECK(sawFallStart && sawFallEnd && sawCheck && sawHb);
+}
+
 int main() {
   printf("Running SkiControl + SkiLink host unit tests...\n");
   RUN_TEST(test_protocol_frames);
@@ -717,6 +1126,10 @@ int main() {
   RUN_TEST(test_steer3_two_arm);
   RUN_TEST(test_steer4_phantom_power_law_pan);
   RUN_TEST(test_steer5_dynamic_between_tactor_pan);
+  RUN_TEST(test_steer6_fast_soft_rabbit);
+  RUN_TEST(test_steer_droop_immunity_soft_pos_y_and_hold_pulsing);
+  RUN_TEST(test_joystick_unwrap_sustained_rail_hold);
+  RUN_TEST(test_joystick_unwrap_real_flick_releases_latch);
   RUN_TEST(test_speed4_parking_sensor_accelerando_ritardando);
   RUN_TEST(test_speed_modes_1_2_3_and_4motor_fallback);
   RUN_TEST(test_alarm_mute);
@@ -727,6 +1140,8 @@ int main() {
   RUN_TEST(test_uint32_wraparound);
   RUN_TEST(test_demo_walkthrough_all_settings);
   RUN_TEST(test_demo_sleep_wake_counters);
+  RUN_TEST(test_telemetry_commands_and_heartbeat);
+  RUN_TEST(test_telemetry_90pct_imu_cutoff);
   printf("\n%d passed, %d failed\n", g_passed, g_failed);
   return g_failed ? 1 : 0;
 }

@@ -4,6 +4,38 @@ Tracks changes to the merged Arduino C++ ESP-NOW firmware (`firmware/`), the leg
 
 ---
 
+## 2026-12-23
+
+### C++ guide & skier firmware: pulsed right-arm E-Stop, brownout-safe Fall/Link-Loss siren, and Moving-Only Fall Gate
+- **Distinct rapid-pulsed E-Stop (`ski_config.h`, `ski_plan_engine.h`):** Right-arm E-Stop (or both arms in `2-ARM`) now fires a sharp **`110 ms ON / 50 ms OFF` (`6.25 Hz`, `d15`)** rapid pulse instead of a flat continuous buzz — cutting through snow vibration and skin adaptation while staying clearly distinct from slower `2.5 Hz` left-arm Stop and full-body Fall/Link-Loss alarms.
+- **Brownout-safe alternating 3-motor Emergency Siren (`ski_config.h`, `guide.ino`, `skier.ino`):** Replaced simultaneous all-5-motors `d15` blasts (which coincided with 3 of 4 `SKIER_REBOOT` brownouts in 2026-12-23 logs) with `applyEmergencySiren()` — alternating **Chest L+R + Right Arm** ↔ **Left Arm 1+2 + Right Arm** at `2.5 Hz` (`160 ms ON / 40 ms OFF`, `d15`, max 3 motors simultaneously) for Guide Fall (5 s), Demo Fall, and Skier Link-Loss Watchdog (2 s).
+- **Moving-Only Fall Gate (`ski_falls.h`, `guide.ino`):** Requires `>= 1.5 s` of sustained pre-drop skiing IMU motion in the `-3.5 s .. -0.5 s` window before a drop (excluding the drop itself) so dropping the handheld on its strap while stopped is ignored; clicking Stop immediately cancels an active fall alarm. Updated host unit tests (`20/20` passing).
+
+### C++ guide firmware: 2-minute Auto-Sleep with full Wi-Fi shutdown + Light Sleep (battery & bug fixes)
+- **Root-cause fixes from 2026-12-23 ski logs:**
+  - Fixed the 200 Hz `SLEEP PROMPT` speaker/flash storm when disconnected (`18,141` events in logs, heating StickS3 to `68.5 °C`).
+  - Fixed the instant-wake bug (`45–65 ms` sleep durations) by ignoring buttons still held from entering sleep until released.
+- **Auto-Sleep (`ski_config.h`, `ski_plan_engine.h`, `ski_link.h/.cpp`, `guide.ino`):**
+  - Automatically puts guide + skier to sleep after **`2 min` idle** when connected (`kSleepTimeoutMs = 120000`) or **`3 min` idle** when disconnected (`kSleepDisconnectedTimeoutMs = 180000`).
+  - Once the skier ACKs sleep (or after `300 ms`), the guide calls `radio.suspend()` (`esp_wifi_stop()` — drops ~100 mA Wi-Fi RX to 0 mA), powers down the speaker codec (`M5.Speaker.end()`), and enters **ESP32-S3 Light Sleep** (`50 ms` hops when unplugged; skipped while USB VBUS is present so `make logs-pull` works seamlessly).
+  - Any joystick move or button press (including side `BtnB`) immediately resumes Wi-Fi (`~30 ms`) with a 1.5 s reconnect warble grace window and wakes the sealed skier unit on the first packet (no skier reflash required).
+
+### C++ guide firmware: added `RABBIT2` (Step 1 option 6) and tuned other steering modes faster & lighter
+- Kept original **`RABBIT`** (`40 ms ON / 40 ms OFF`, `80 ms` SOA, `d14–15`) intact as Step 1 Option 1.
+- Added **`RABBIT2`** (*"Fast rabbit hop"*, `steer_6.wav`) as Step 1 Option 6 (`kNumSteerModes = 6`): shorter **`25 ms ON / 10 ms OFF` (`35 ms` SOA)**, **`90–170 ms`** pause, and gentler **`d11` (35%, calm) / `d13` (59%, urgent)** for cross-chest saltation/merging A/B testing on snow.
+- Tuned the other Step 1 steering modes faster and slightly lighter to match (`d13` ceiling while keeping Stop / E-Stop / Alarms at full `d15`): **`SWIPE`** (`50 ms` lead / `40 ms` SOA / `60 ms` land, `70–160 ms` rest, `d11–13`), **`2-ARM`** (`d13` steering, `d15` E-Stop), **`PHANTOM`** (`d10–13`), and **`DYN-PAN`** (`600 ms` / `~1.67 Hz` cycle, `60 ms` crossfade ramp, `d10–13`). Updated telemetry decoder (`pull_logs.py`) and host unit tests (`20/20` passing).
+
+---
+
+## 2026-12-21
+
+### C++ guide firmware: on-device all-day telemetry logging (`ski_telemetry.h`, `guide.ino`, `tools/pull_logs.py`)
+- **LittleFS binary logger (`1.5 MB` partition, 24-byte packed records, ~56k capacity):** captures every command (steering L/R duration + peak/mean `x`/`y`, Faster/Slower + simultaneous-steer flag, Stop, E-Stop start/end + source, Connection Check, Sleep/Wake, Setup changes/saves, Demo), radio & skier health (link drops/durations, RSSI/RTT, delivery %, automatic skier-reboot detection from `skier.uptime_ms`), battery/thermal health (`%`, `mV`, charging, die `°C`, max loop pass `µs`), hardware faults, and passive 20 Hz IMU motion peaks + `> 2.5 g` impacts (even when `Fall Mode = OFF`).
+- **Real-time safe + 90% IMU cutoff:** 192-record RAM ring buffer flushes only when idle (never during an active motor/E-Stop command), plus on Sleep, Setup Save, and right before `pwrbtn::powerOff()`. At `>= 90%` flash full, passive IMU logging stops automatically (screen badge `LOG XX%` turns yellow) while commands, radio events, and heartbeats continue logging up to `96%`.
+- **Evening download & Slopes timestamps:** added `make logs-sync`, `make logs-info`, `make logs-pull` (CRC32-verified Base64 dump → `events.csv`, `heartbeats.csv` with ISO-8601 `wall_time` + `unix_s`, and auto-generated `summary.md`), and `make logs-clear`. Added 2 new host unit test suites (`19/19` passing).
+
+---
+
 ## 2026-12-15
 
 ### C++ firmware: guide power-button sounds

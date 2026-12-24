@@ -45,9 +45,9 @@ bool Link::addPeer(const uint8_t mac[6]) {
 bool Link::setPeer(const uint8_t mac[6]) {
   if (hasPeer_) {
     if (memcmp(mac, peer_, 6) == 0) return true;
-    esp_now_del_peer(peer_);
+    if (!suspended_) esp_now_del_peer(peer_);
   }
-  if (!addPeer(mac)) return false;
+  if (!suspended_ && !addPeer(mac)) return false;
   portENTER_CRITICAL(&peerLock_);
   memcpy(peer_, mac, 6);
   hasPeer_ = true;
@@ -63,16 +63,54 @@ void Link::clearPeer() {
   memset(peer_, 0, 6);
   hasPeer_ = false;
   portEXIT_CRITICAL(&peerLock_);
-  esp_now_del_peer(oldPeer);
+  if (!suspended_) esp_now_del_peer(oldPeer);
 }
 
 void Link::setLowPower(bool enable) {
-  if (enable == lowPower_) return;
+  if (suspended_ || enable == lowPower_) return;
   lowPower_ = enable;
   esp_wifi_set_ps(enable ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
 }
 
+bool Link::suspend() {
+  if (suspended_) return true;
+  esp_now_deinit();
+  esp_wifi_stop();
+  if (rxQueue_ != nullptr) xQueueReset(rxQueue_);
+  suspended_ = true;
+  lowPower_ = false;
+  return true;
+}
+
+bool Link::resume() {
+  if (!suspended_) return true;
+  // Any failure rolls back to the fully-suspended state so a retry starts clean.
+  auto rollback = []() {
+    esp_now_deinit();
+    esp_wifi_stop();
+    return false;
+  };
+  if (esp_wifi_start() != ESP_OK) return rollback();
+  esp_wifi_set_ps(WIFI_PS_NONE);
+  if (esp_wifi_set_channel(channel_, WIFI_SECOND_CHAN_NONE) != ESP_OK) return rollback();
+  if (esp_now_init() != ESP_OK) return rollback();
+  esp_now_register_send_cb(&Link::onSent);
+  esp_now_register_recv_cb(&Link::onRecv);
+  if (!addPeer(kBroadcast)) return rollback();
+  uint8_t peerCopy[6];
+  bool needPeer = false;
+  portENTER_CRITICAL(&peerLock_);
+  needPeer = hasPeer_;
+  if (needPeer) memcpy(peerCopy, peer_, 6);
+  portEXIT_CRITICAL(&peerLock_);
+  if (needPeer && !addPeer(peerCopy)) return rollback();
+  suspended_ = false;
+  lowPower_ = false;
+  return true;
+}
+
 bool Link::send(const void* data, size_t len) {
+  if (suspended_) return false;
   const uint8_t* dest = hasPeer_ ? peer_ : kBroadcast;
   if (esp_now_send(dest, static_cast<const uint8_t*>(data), len) != ESP_OK) {
     txRefused_ = txRefused_ + 1;

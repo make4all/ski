@@ -74,7 +74,8 @@ constexpr uint8_t kDutyStrong = 15;     // 100% amplitude (Slower, Stop, E-Stop,
 // ---------------------------------------------------------------------
 // 2. SETUP MODE DEFAULTS (all editable on StickS3 via side BtnB & saved in NVS)
 // ---------------------------------------------------------------------
-// Step 1 — Steering Style:   1=RABBIT, 2=SWIPE, 3=2-ARM, 4=PHANTOM (Seiler), 5=DYN-PAN (Eguchi)
+// Step 1 — Steering Style:   1=RABBIT (HaptiX), 2=SWIPE, 3=2-ARM, 4=PHANTOM (Seiler),
+//                            5=DYN-PAN (Eguchi), 6=RABBIT2 (fast/soft merging rabbit)
 constexpr uint8_t kDefaultSteerMode = 1;
 // Step 2 — Stop/E-Stop Btn:  1=STICK CLK (2x=Check/Sleep, Front M5=E-Stop)
 //                            2=FRONT M5  (2x=Check/Sleep, Stick Click=E-Stop)
@@ -117,8 +118,8 @@ constexpr uint8_t kSpeakerVolume = 180;
 // risked brownout resets); bench-test on battery (no USB) before relying on it.
 constexpr uint8_t kAlarmVolume = 200;
 
-// Hardware watchdog (set true before ski day; false keeps USB debugging calm).
-constexpr bool kWatchdogEnabled = false;
+// Hardware watchdog (enabled for ski day; set false only if pausing in a debugger).
+constexpr bool kWatchdogEnabled = true;
 constexpr uint32_t kWatchdogTimeoutS = 10;
 // Skier unit: always-on loop watchdog. If its main loop hangs, motors would otherwise stay in
 // their last state and the link-loss alarm could never fire, so it reboots itself (motors off,
@@ -150,6 +151,10 @@ constexpr uint32_t kStopPulseOnMs = 200;       // non-emergency stop ON time (le
 constexpr uint32_t kStopPulsePeriodMs = 400;   // 2.5 Hz steady pulse
 constexpr uint32_t kStopHoldMs = 1050;         // 3 pulses on tap (0-200, 400-600, 800-1000 ms)
 constexpr uint32_t kEmergencyHoldMs = 1000;    // E-Stop minimum buzz: a click buzzes this long; a longer hold buzzes until release
+constexpr uint32_t kEstopPulseOnMs = 110;      // rapid urgent right-arm E-Stop pulse ON time (d15)
+constexpr uint32_t kEstopPulsePeriodMs = 160;  // 50 ms crisp OFF break (~6.25 Hz — distinct from 2.5 Hz left-arm Stop)
+constexpr uint32_t kSirenBeatOnMs = 160;       // full-body Fall / Link-Loss siren beat ON time (d15)
+constexpr uint32_t kSirenBeatPeriodMs = 200;   // 40 ms gap; alternates Chest+R <-> L-Arms+R at 2.5 Hz (max 3 motors)
 constexpr uint32_t kLatchedAlarmMs = 5000;     // 5 s all-motors alarm (mode 3 LATCH 5S)
 constexpr uint32_t kLatchedResetHoldMs = 1000; // hold chosen Stop button 1 s to clear LATCH 5S
 constexpr uint32_t kAllClearTapMs = 150;       // chest double-tap: 150 ON / 150 OFF / 150 ON = 450 ms
@@ -165,27 +170,54 @@ constexpr uint32_t kJoystickFaultMs = 300;     // debounce I2C joystick errors b
 constexpr uint32_t kLongPressMs = 1500;        // hold side BtnB to simulate link loss
 constexpr uint32_t kDoubleTapMs = 600;         // max gap between two Stop-button taps
 constexpr uint32_t kSweepStepMs = 180;         // buzz per motor during check sweep
-constexpr uint32_t kSleepTimeoutMs = 180000;   // 3 min idle -> opt-in sleep prompt chime
-constexpr uint32_t kSleepPromptMs = 10000;     // 10 s window to confirm sleep via double-click
-constexpr uint32_t kSleepResendMs = 1500;      // repeat sleeping MotorFrame while asleep
+constexpr uint32_t kSleepTimeoutMs = 120000;              // 2 min idle (connected) -> auto-sleep guide + skier
+constexpr uint32_t kSleepDisconnectedTimeoutMs = 180000;  // 3 min idle (disconnected) -> auto-sleep so forgotten unit stops draining
+constexpr uint32_t kSleepPromptMs = 0;                    // 0 = direct auto-sleep (set >0 for legacy opt-in double-click prompt)
+constexpr uint32_t kSleepResendMs = 1500;                 // fallback resend interval while asleep if radio stays up
+constexpr uint32_t kSleepRadioAckMs = 300;                // fast-retry sleep handshake window before logging no-ACK
+constexpr uint32_t kSleepRadioMaxWaitMs = 10000;          // max time to hold radio up waiting for skier sleep ACK if connected
+constexpr uint32_t kSleepRadioRetryMs = 60;               // repeat sleep frame until skier ACKs or kSleepRadioAckMs elapses
+constexpr uint32_t kSleepLightSleepMs = 50;               // ESP32-S3 Light Sleep hop duration when unplugged (20 Hz stick/btn poll)
 
-// HaptiX Cutaneous Rabbit (Step 1 = RABBIT)
+// HaptiX Cutaneous Rabbit (Step 1 = 1: RABBIT — original strong 80 ms SOA)
 constexpr uint32_t kRabbitTapOnMs = 40;
 constexpr uint32_t kRabbitGapMs = 40;          // 80 ms SOA
 constexpr uint32_t kRabbitPauseMinMs = 100;
 constexpr uint32_t kRabbitPauseMaxMs = 220;
 
-// HaptiX Apparent Motion Swipe (Step 1 = SWIPE)
-constexpr uint32_t kSwipeLeadMs = 80;
-constexpr uint32_t kSwipeSoaMs = 73;           // Israr & Poupyrev optimal SOA
-constexpr uint32_t kSwipeLandMs = 90;
-constexpr uint32_t kSwipeRestMinMs = 90;
-constexpr uint32_t kSwipeRestMaxMs = 220;
+// Fast/Soft Cutaneous Rabbit (Step 1 = 6: RABBIT2 — tuned for cross-chest merging)
+constexpr uint32_t kRabbit2TapOnMs = 25;
+constexpr uint32_t kRabbit2GapMs = 10;         // 35 ms SOA (tight gap for LRA decay overlap)
+constexpr uint32_t kRabbit2PauseMinMs = 90;
+constexpr uint32_t kRabbit2PauseMaxMs = 170;
+constexpr uint8_t kRabbit2DutyLow = kDutySwipeSoft;  // d11 (35% amplitude, calm)
+constexpr uint8_t kRabbit2DutyHigh = kDutyMedium;    // d13 (59% amplitude, urgent)
 
-// Dynamic Between-Tactor Perturbation (Step 1 = DYN-PAN, Eguchi et al. EuroHaptics 2022)
-constexpr uint32_t kDynPanPeriodMs = 1000;     // 1 Hz trapezoidal perturbation cycle
-constexpr uint32_t kDynPanRampMs = 100;        // 100 ms power-law crossfade ramp between chest motors
+// HaptiX Apparent Motion Swipe (Step 1 = 2: SWIPE — faster & lighter)
+constexpr uint32_t kSwipeLeadMs = 50;
+constexpr uint32_t kSwipeSoaMs = 40;           // 10 ms overlap into landing motor
+constexpr uint32_t kSwipeLandMs = 60;
+constexpr uint32_t kSwipeRestMinMs = 70;
+constexpr uint32_t kSwipeRestMaxMs = 160;
+constexpr uint8_t kSwipeLeadDuty = kDutySwipeSoft;   // d11 (35% amplitude)
+constexpr uint8_t kSwipeLandDuty = kDutyMedium;      // d13 (59% amplitude)
+constexpr uint8_t kSwipeStraightDuty = 12;           // d12 (46% amplitude, both chest)
+
+// 2-Arm Wrist Steering (Step 1 = 3: 2-ARM — lighter steering, E-Stop stays full d15)
+constexpr uint8_t kTwoArmDuty = kDutyMedium;         // d13 (59% amplitude)
+
+// Upper-half-plane steering vector & long-hold pulsing (shared across steering modes):
+//   - Downward (-y) thumb droop is ignored; +y above kSteerPosYDeadband (or partial |x|) softens "a little L/R".
+//   - Held steering pulses countable beats (220 ms ON / 160 ms OFF = ~2.6 Hz) instead of a flat continuous hum.
+constexpr float kSteerPosYDeadband = 0.15f;
+constexpr uint32_t kSteerHoldPulseOnMs = 220;
+constexpr uint32_t kSteerHoldPulsePeriodMs = 380;
+
+// Dynamic Between-Tactor Perturbation (Step 1 = 5: DYN-PAN, Eguchi et al. EuroHaptics 2022)
+constexpr uint32_t kDynPanPeriodMs = 600;      // ~1.67 Hz trapezoidal perturbation cycle
+constexpr uint32_t kDynPanRampMs = 60;         // 60 ms power-law crossfade ramp between chest motors
 constexpr uint8_t kSteerMinDuty = kDutyWeak;   // duty 10 floor for PHANTOM / DYN-PAN crossfades
+constexpr uint8_t kSteerMaxDuty = kDutyMedium; // duty 13 ceiling for PHANTOM / DYN-PAN (lighter)
 
 // Speed Mode 1 (1-MTR HI/LO) & Mode 3 (1-MTR RAMP)
 constexpr uint32_t kSpeedHiloHoldMs = 400;
@@ -209,6 +241,13 @@ constexpr uint8_t kLowBattRepeats = 3;
 // 5. FALL DETECTION & BATTERY MONITOR DEFAULTS
 // ---------------------------------------------------------------------
 constexpr uint32_t kFallAlarmMs = 5000;
+constexpr bool kFallRequireMoving = true;      // ignore stationary drops (e.g. letting go on wrist strap while stopped)
+constexpr uint32_t kFallMoveBucketMs = 250;    // 250 ms motion history buckets
+constexpr uint8_t kFallMoveSkipBuckets = 2;    // exclude the 0.5 s immediately before drop so the drop itself doesn't count
+constexpr uint8_t kFallMoveWindowBuckets = 12; // 3.0 s pre-drop window (-3.5 s .. -0.5 s)
+constexpr uint8_t kFallMoveMinActiveBuckets = 6;  // require >= 1.5 s of skiing motion inside that 3.0 s window
+constexpr float kFallMoveAccelDeltaG = 0.22f;  // |mag(accel) - 1g| threshold for skiing vibration
+constexpr float kFallMoveGyroDps = 50.0f;      // gyro magnitude threshold for skiing turns/motion
 constexpr float kFallImpactG = 3.0f;
 constexpr float kFallFreefallG = 0.4f;
 constexpr uint32_t kFallFreefallMs = 60;
@@ -228,5 +267,23 @@ constexpr uint32_t kBatteryWarnRepeatMs = 60000;
 constexpr uint32_t kBatteryCriticalRepeatMs = 20000;
 constexpr uint32_t kBatterySmoothingMs = 30000;
 constexpr uint32_t kBatteryCheckMs = 5000;
+
+// Shared brownout-safe Emergency Full-Body Siren for Fall (Guide, 5 s) & Link-Loss (Skier, 2 s).
+// Alternates Beat 0 (chest L+R + right_arm) and Beat 1 (left_arm 1+2 + right_arm) at 2.5 Hz
+// (160 ms ON / 40 ms OFF, d15): hits every motor while capping peak load at 3 simultaneous motors.
+inline void applyEmergencySiren(uint8_t duty[kMotorCount], uint32_t elapsed_ms, bool has_left_arm_2) {
+  for (uint8_t i = 0; i < kMotorCount; ++i) duty[i] = 0;
+  if (kSirenBeatPeriodMs == 0) return;
+  if ((elapsed_ms % kSirenBeatPeriodMs) >= kSirenBeatOnMs) return;
+  const bool chest_beat = ((elapsed_ms / kSirenBeatPeriodMs) % 2U) == 0U;
+  duty[kRightArm] = kDutyStrong;
+  if (chest_beat) {
+    duty[kChestLeft] = kDutyStrong;
+    duty[kChestRight] = kDutyStrong;
+  } else {
+    duty[kLeftArm] = kDutyStrong;
+    if (has_left_arm_2) duty[kLeftArm2] = kDutyStrong;
+  }
+}
 
 }  // namespace ski_cfg

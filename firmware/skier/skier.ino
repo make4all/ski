@@ -234,11 +234,11 @@ void exitSleep(bool fromSkierBoot, bool playCue, uint32_t now) {
 void computeOutputs(uint32_t now, uint8_t want[kMotorCount]) {
   memset(want, 0, kMotorCount);
 
-  // 1. Highest priority: local alarm (link loss or latched E-Stop)
+  // 1. Highest priority: local alarm (link loss or latched E-Stop).
+  // Uses the shared brownout-safe alternating 3-motor-max siren (Chest+R <-> L-Arms+R, 2.5 Hz, d15)
+  // instead of firing all 5 motors at 100% simultaneously, which can brown out the VibraForge rail.
   if (alarmOn) {
-    for (uint8_t i = 0; i < kMotorCount; ++i) {
-      if (kMotorMap[i].present) want[i] = kDutyStrong;
-    }
+    applyEmergencySiren(want, now - alarmStartMs, kHasLeftArm2);
     return;
   }
 

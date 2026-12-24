@@ -39,8 +39,12 @@ class Link {
   bool setPeer(const uint8_t mac[6]);
   // Clears any fixed peer and falls back to open discovery (broadcast TX, accept first valid peer).
   void clearPeer();
-  // Toggles Wi-Fi modem sleep (use true ONLY during opt-in chairlift/lodge sleep, false while skiing).
+  // Toggles Wi-Fi modem sleep (effective only when associated with an AP; kept for compatibility).
   void setLowPower(bool enable);
+  // Fully stops/restarts Wi-Fi + ESP-NOW (drops ~100 mA RX draw to 0 mA during sleep; ~30 ms resume).
+  bool suspend();
+  bool resume();
+  bool isSuspended() const { return suspended_; }
   bool hasPeer() const { return hasPeer_; }
   const uint8_t* peer() const { return peer_; }
 
@@ -82,6 +86,7 @@ class Link {
   uint8_t peer_[6] = {};
   volatile bool hasPeer_ = false;
   bool lowPower_ = false;
+  bool suspended_ = false;
   portMUX_TYPE peerLock_ = portMUX_INITIALIZER_UNLOCKED;
   QueueHandle_t rxQueue_ = nullptr;
 

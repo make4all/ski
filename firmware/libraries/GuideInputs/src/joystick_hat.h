@@ -12,6 +12,8 @@
 #include <Arduino.h>
 #include <Wire.h>
 
+#include "joystick_unwrap.h"
+
 class JoystickHat {
  public:
   static constexpr uint8_t kDefaultAddr = 0x38;
@@ -32,18 +34,11 @@ class JoystickHat {
 
  private:
   // A jump from within kWrapRail of one end to at least kWrapFar past centre on the other side,
-  // between reads at most kWrapGapMs apart, is not a movement: a released stick takes ~15 ms just to
-  // reach centre (bench traces). At most kWrapMaxRun reads in a row are put back, so a reading that
-  // persists is believed after 20 ms.
-  static constexpr int kWrapRail = 100;
-  static constexpr int kWrapFar = 32;
-  static constexpr uint32_t kWrapGapMs = 20;
-  static constexpr uint8_t kWrapMaxRun = 4;
-  struct Axis {
-    int8_t last = 0;  // latest reading as returned
-    uint8_t run = 0;  // reads put back in a row
-  };
-  int8_t unwrap(int8_t v, Axis& a, bool recent);
+  // between reads at most kWrapGapMs apart, is an int8 overflow on the physical rail, not a real
+  // thumb movement (a released stick takes ~15 ms / 3 samples at 200 Hz just to cross centre).
+  // Stay clamped to the rail until readings leave the wrapped zone; see JoystickUnwrapAxis.
+  static constexpr uint32_t kWrapGapMs = JoystickUnwrapAxis::kWrapGapMs;
+  int8_t unwrap(int8_t v, JoystickUnwrapAxis& a, bool recent);
 
   enum : uint8_t {
     kRegRaw = 0x01,       // X lo, X hi, Y lo, Y hi
@@ -57,7 +52,7 @@ class JoystickHat {
   uint8_t addr_ = kDefaultAddr;
   uint32_t errors_ = 0;
   uint32_t wraps_ = 0;
-  Axis ax_, ay_;
+  JoystickUnwrapAxis ax_, ay_;
   uint32_t lastReadMs_ = 0;
   bool haveLast_ = false;
 };

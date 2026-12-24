@@ -9,6 +9,10 @@
 #   make all                              build guide, skier, and all t01-t06 bench tests
 #   make ports                            list connected boards
 #   make voices                           regenerate guide/voice_clips.h from code/voice/*.wav
+#   make logs-pull                        download & decode StickS3 ski logs into firmware/logs/
+#   make logs-info                        show StickS3 flash log usage & session count
+#   make logs-sync                        sync laptop wall-clock time to StickS3 (optional)
+#   make logs-clear                       erase StickS3 flash log after verifying download
 #
 # T names a field firmware (guide, skier) or a bench test (t01_board_check..t06_poc_skier).
 # Sketches whose name contains "skier" build for the skier-side board (FQBN_SKIER),
@@ -37,7 +41,7 @@ VOICE_HDR   := guide/voice_clips.h
 VOICE_WAVS  := $(wildcard ../code/voice/*.wav)
 PREP        := $(if $(filter guide,$(T)),$(VOICE_HDR),)
 
-.PHONY: compile upload monitor flash all ports test voices clean
+.PHONY: compile upload monitor flash all ports test voices clean logs-pull logs-info logs-sync logs-clear
 
 $(VOICE_HDR): $(VOICE_WAVS) tools/gen_voice_header.py
 	python3 tools/gen_voice_header.py
@@ -61,11 +65,23 @@ ports:
 
 test:
 	@mkdir -p build/host
-	$(CXX) -std=c++17 -Wall -Wextra -Werror -Ilibraries/SkiControl/src -Ilibraries/SkiLink/src tests/host/test_ski_control.cpp -o build/host/test_ski_control
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -Ilibraries/SkiControl/src -Ilibraries/SkiLink/src -Ilibraries/GuideInputs/src tests/host/test_ski_control.cpp -o build/host/test_ski_control
 	./build/host/test_ski_control
 
 voices:
 	python3 tools/gen_voice_header.py
+
+logs-pull:
+	python3 tools/pull_logs.py pull $(if $(PORT),--port $(PORT),)
+
+logs-info:
+	python3 tools/pull_logs.py info $(if $(PORT),--port $(PORT),)
+
+logs-sync:
+	python3 tools/pull_logs.py sync $(if $(PORT),--port $(PORT),)
+
+logs-clear:
+	python3 tools/pull_logs.py clear $(if $(PORT),--port $(PORT),)
 
 clean:
 	rm -rf build

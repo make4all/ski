@@ -1,8 +1,9 @@
 // Pure C++17 Ski Guide Control Engine (no Arduino deps — tested natively with clang++).
 //
 // 5-Step Spoken Setup Mode (Side BtnB to enter/save, Joystick L/R = tabs, U/D or BtnA = pick):
-//   Step 1 - Steering Style   (1..5): 1=RABBIT (HaptiX), 2=SWIPE (HaptiX), 3=2-ARM,
-//                                     4=PHANTOM (Seiler 2020), 5=DYN-PAN (Eguchi 2022)
+//   Step 1 - Steering Style   (1..6): 1=RABBIT (HaptiX), 2=SWIPE (HaptiX), 3=2-ARM,
+//                                     4=PHANTOM (Seiler 2020), 5=DYN-PAN (Eguchi 2022),
+//                                     6=RABBIT2 (fast/soft merging rabbit)
 //   Step 2 - Stop / E-Stop    (1..2): 1=STICK CLK (2x=Check/Sleep, Front M5=E-Stop)
 //                                     2=FRONT M5  (2x=Check/Sleep, Stick Click=E-Stop)
 //   Step 3 - E-Stop Behavior  (1..2): 1=BOTH BK ON  (E-Stop button + Blue+Red squeeze, min 1 s buzz)
@@ -24,7 +25,7 @@
 namespace ski_ctl {
 
 constexpr uint8_t kNumSetupSteps = 5;
-constexpr uint8_t kNumSteerModes = 5;
+constexpr uint8_t kNumSteerModes = 6;
 constexpr uint8_t kNumStopButtons = 2;
 // LATCH 5S (mode 3) is DISABLED: we are not using it. Setup only offers modes 1-2, a saved or
 // configured 3 falls back to 1, and the guide never sends the latched flags. The latch code below
@@ -40,6 +41,7 @@ inline const char* steerLabel(uint8_t m) {
     case 3: return "2-ARM";
     case 4: return "PHANTOM";
     case 5: return "DYN-PAN";
+    case 6: return "RABBIT2";
     default: return "RABBIT";
   }
 }
@@ -110,6 +112,8 @@ struct EngineConfig {
   uint32_t stop_pulse_period_ms = ski_cfg::kStopPulsePeriodMs;
   uint32_t stop_hold_ms = ski_cfg::kStopHoldMs;
   uint32_t emergency_hold_ms = ski_cfg::kEmergencyHoldMs;
+  uint32_t estop_pulse_on_ms = ski_cfg::kEstopPulseOnMs;
+  uint32_t estop_pulse_period_ms = ski_cfg::kEstopPulsePeriodMs;
   uint32_t latched_alarm_ms = ski_cfg::kLatchedAlarmMs;
   uint32_t latched_reset_hold_ms = ski_cfg::kLatchedResetHoldMs;
   uint32_t all_clear_tap_ms = ski_cfg::kAllClearTapMs;
@@ -118,6 +122,7 @@ struct EngineConfig {
   uint32_t double_tap_ms = ski_cfg::kDoubleTapMs;
   uint32_t sweep_step_ms = ski_cfg::kSweepStepMs;
   uint32_t sleep_timeout_ms = ski_cfg::kSleepTimeoutMs;
+  uint32_t sleep_disconnected_timeout_ms = ski_cfg::kSleepDisconnectedTimeoutMs;
   uint32_t sleep_prompt_ms = ski_cfg::kSleepPromptMs;
   uint32_t setup_timeout_ms = ski_cfg::kSetupTimeoutMs;
 
@@ -126,15 +131,31 @@ struct EngineConfig {
   uint32_t rabbit_pause_min_ms = ski_cfg::kRabbitPauseMinMs;
   uint32_t rabbit_pause_max_ms = ski_cfg::kRabbitPauseMaxMs;
 
+  uint32_t rabbit2_tap_on_ms = ski_cfg::kRabbit2TapOnMs;
+  uint32_t rabbit2_gap_ms = ski_cfg::kRabbit2GapMs;
+  uint32_t rabbit2_pause_min_ms = ski_cfg::kRabbit2PauseMinMs;
+  uint32_t rabbit2_pause_max_ms = ski_cfg::kRabbit2PauseMaxMs;
+  uint8_t rabbit2_duty_low = ski_cfg::kRabbit2DutyLow;
+  uint8_t rabbit2_duty_high = ski_cfg::kRabbit2DutyHigh;
+
   uint32_t swipe_lead_ms = ski_cfg::kSwipeLeadMs;
   uint32_t swipe_soa_ms = ski_cfg::kSwipeSoaMs;
   uint32_t swipe_land_ms = ski_cfg::kSwipeLandMs;
   uint32_t swipe_rest_min_ms = ski_cfg::kSwipeRestMinMs;
   uint32_t swipe_rest_max_ms = ski_cfg::kSwipeRestMaxMs;
+  uint8_t swipe_lead_duty = ski_cfg::kSwipeLeadDuty;
+  uint8_t swipe_land_duty = ski_cfg::kSwipeLandDuty;
+  uint8_t swipe_straight_duty = ski_cfg::kSwipeStraightDuty;
+
+  uint8_t two_arm_duty = ski_cfg::kTwoArmDuty;
+  float steer_pos_y_deadband = ski_cfg::kSteerPosYDeadband;
+  uint32_t steer_hold_pulse_on_ms = ski_cfg::kSteerHoldPulseOnMs;
+  uint32_t steer_hold_pulse_period_ms = ski_cfg::kSteerHoldPulsePeriodMs;
 
   uint32_t dyn_pan_period_ms = ski_cfg::kDynPanPeriodMs;
   uint32_t dyn_pan_ramp_ms = ski_cfg::kDynPanRampMs;
   uint8_t steer_min_duty = ski_cfg::kSteerMinDuty;
+  uint8_t steer_max_duty = ski_cfg::kSteerMaxDuty;
 
   uint32_t speed_hilo_hold_ms = ski_cfg::kSpeedHiloHoldMs;
   uint32_t speed_ramp_step_ms = ski_cfg::kSpeedRampStepMs;
@@ -468,18 +489,35 @@ class PlanEngine {
       stop_btn_suppress_ = true;
     }
 
-    // Activity tracking & waking from sleep
+    // Activity tracking & waking from sleep.
+    // Any buttons still held when sleep began are ignored until released, so confirming sleep
+    // on a button press never wakes the unit back up 45 ms later.
+    if (!click) sleep_ignore_click_ = false;
+    if (!btn_top) sleep_ignore_top_ = false;
+    if (!btn_bottom) sleep_ignore_bottom_ = false;
+    if (!btn_a) sleep_ignore_btn_a_ = false;
+
     const bool cancel_prompt_activity = stick_is_stop
                                             ? hasActivity(x, y, false, btn_top, btn_bottom, btn_a)
                                             : hasActivity(x, y, click, btn_top, btn_bottom, false);
     const bool activity = hasActivity(x, y, click, btn_top, btn_bottom, btn_a);
-    if (activity) {
-      last_activity_ms_ = now;
-      if (sleeping_) {
+    const bool wake_activity = hasActivity(x, y, click && !sleep_ignore_click_,
+                                           btn_top && !sleep_ignore_top_,
+                                           btn_bottom && !sleep_ignore_bottom_,
+                                           btn_a && !sleep_ignore_btn_a_);
+    if (sleeping_) {
+      if (wake_activity) {
+        last_activity_ms_ = now;
         sleeping_ = false;
+        sleep_ignore_click_ = false;
+        sleep_ignore_top_ = false;
+        sleep_ignore_bottom_ = false;
+        sleep_ignore_btn_a_ = false;
         wake_seq_++;
         out.just_woke = true;
       }
+    } else if (activity) {
+      last_activity_ms_ = now;
     }
     if (cancel_prompt_activity) {
       sleep_prompt_active_ = false;
@@ -493,6 +531,7 @@ class PlanEngine {
       disc_alert_active_ = false;
     } else {
       if (was_connected_ && !sleeping_) {
+        last_activity_ms_ = now;  // give a fresh full disconnected timeout before auto-sleeping
         if (latch_mode) {
           if (!estop_latched_) {
             latchEmergency(now, false /*link loss: skier alarms on its own*/, out);
@@ -533,6 +572,10 @@ class PlanEngine {
         sleep_prompt_active_ = false;
         clearActiveCues();
         sleeping_ = true;
+        sleep_ignore_click_ = click;
+        sleep_ignore_top_ = btn_top;
+        sleep_ignore_bottom_ = btn_bottom;
+        sleep_ignore_btn_a_ = btn_a;
         sleep_seq_++;
         out.just_slept = true;
         out.addLabel("SLEEP");
@@ -563,14 +606,36 @@ class PlanEngine {
       sweep_active_ = false;
     }
 
-    // Suggest opt-in sleep after sleep_timeout_ms idle (never auto-sleeps!)
-    if (!sleeping_ && !sleep_prompt_active_ && !estop_latched_ &&
-        cfg_.sleep_timeout_ms > 0 && cfg_.sleep_prompt_ms > 0 &&
-        !emerg_active_ && !disc_buzz_active_ && !sweep_active_ &&
-        ticksDiff(now, last_activity_ms_) >= static_cast<int32_t>(cfg_.sleep_timeout_ms)) {
-      sleep_prompt_active_ = true;
-      sleep_prompt_until_ms_ = now + cfg_.sleep_prompt_ms;
-      out.sleep_prompt_just_started = true;
+    // Idle sleep:
+    //   sleep_prompt_ms == 0 (default): direct auto-sleep after sleep_timeout_ms (connected) or
+    //     sleep_disconnected_timeout_ms (disconnected), so chairlift/lodge idle shuts off Wi-Fi.
+    //   sleep_prompt_ms > 0 (legacy opt-in): suggest sleep only when connected (never storms
+    //     while disconnected, since line 525 clears sleep_prompt_active_ when !in.connected).
+    if (!sleeping_ && !estop_latched_ && !emerg_active_ && !sweep_active_ && !all_clear_active_) {
+      if (cfg_.sleep_prompt_ms == 0) {
+        const uint32_t timeout_ms =
+            in.connected ? cfg_.sleep_timeout_ms : cfg_.sleep_disconnected_timeout_ms;
+        if (timeout_ms > 0 &&
+            ticksDiff(now, last_activity_ms_) >= static_cast<int32_t>(timeout_ms)) {
+          sleep_prompt_active_ = false;
+          clearActiveCues();
+          sleeping_ = true;
+          sleep_ignore_click_ = click;
+          sleep_ignore_top_ = btn_top;
+          sleep_ignore_bottom_ = btn_bottom;
+          sleep_ignore_btn_a_ = btn_a;
+          sleep_seq_++;
+          out.just_slept = true;
+          out.addLabel("SLEEP");
+          return out;
+        }
+      } else if (in.connected && !sleep_prompt_active_ && !disc_buzz_active_ &&
+                 cfg_.sleep_timeout_ms > 0 &&
+                 ticksDiff(now, last_activity_ms_) >= static_cast<int32_t>(cfg_.sleep_timeout_ms)) {
+        sleep_prompt_active_ = true;
+        sleep_prompt_until_ms_ = now + cfg_.sleep_prompt_ms;
+        out.sleep_prompt_just_started = true;
+      }
     }
 
     if (sleeping_) {
@@ -615,7 +680,8 @@ class PlanEngine {
       if (estop_latched_) {
         clearActiveCues();
         if (latched_alarm_active_) {
-          setAllPresent(out.duty, ski_cfg::kDutyStrong);
+          const uint32_t el = static_cast<uint32_t>(ticksDiff(now, latched_alarm_start_ms_));
+          ski_cfg::applyEmergencySiren(out.duty, el, cfg_.has_left_arm_2);
           out.addLabel("E-STOP 5S");
         } else {
           out.addLabel("LATCHED");
@@ -648,19 +714,27 @@ class PlanEngine {
       }
       if (emerg_trigger || joystick_fault_ || emerg_active_) {
         const bool keep_min_buzz = emerg_active_;
+        const bool was_pulsing = emerg_pulsing_;
+        const uint32_t start_ms = was_pulsing ? emerg_start_ms_ : now;
         clearActiveCues();
         emerg_active_ = keep_min_buzz;  // clearActiveCues() would otherwise cancel the minimum buzz
+        emerg_pulsing_ = true;
+        emerg_start_ms_ = start_ms;
         const bool both_arms =
             (emerg_trigger || joystick_fault_) ? (steer_mode_ == 3) : emerg_both_arms_;
-        out.duty[ski_cfg::kRightArm] = ski_cfg::kDutyStrong;
+        const uint32_t el = static_cast<uint32_t>(ticksDiff(now, emerg_start_ms_));
+        const uint8_t d =
+            pulseOn(el, cfg_.estop_pulse_on_ms, cfg_.estop_pulse_period_ms) ? ski_cfg::kDutyStrong : 0;
+        out.duty[ski_cfg::kRightArm] = d;
         if (both_arms) {
-          out.duty[ski_cfg::kLeftArm] = ski_cfg::kDutyStrong;
-          if (cfg_.has_left_arm_2) out.duty[ski_cfg::kLeftArm2] = ski_cfg::kDutyStrong;
+          out.duty[ski_cfg::kLeftArm] = d;
+          if (cfg_.has_left_arm_2) out.duty[ski_cfg::kLeftArm2] = d;
         }
         if (joystick_fault_) out.addLabel("STICK FAULT");
         out.addLabel("E-STOP");
         return out;
       }
+      emerg_pulsing_ = false;
     }
 
     // 3. Normal controls (Joystick = Steering ONLY; Back Top = Faster, Back Bot = Slower ALWAYS)
@@ -671,33 +745,46 @@ class PlanEngine {
     const bool joy_left_rising = joy_left_now && !joy_left_prev_;
     joy_left_prev_ = joy_left_now;
 
-    // 3a. Steering Style (1=RABBIT, 2=SWIPE, 3=2-ARM, 4=PHANTOM, 5=DYN-PAN)
+    // 3a. Steering Style (1=RABBIT, 2=SWIPE, 3=2-ARM, 4=PHANTOM, 5=DYN-PAN, 6=RABBIT2)
     if (steer_mode_ == 3) {
-      resetPattern();
-      if (joy_left_now) {
-        const uint8_t target = (speed_mode_ == 2 && cfg_.has_left_arm_2) ? ski_cfg::kLeftArm2 : ski_cfg::kLeftArm;
-        out.duty[target] = ski_cfg::kDutyStrong;
-        left_arm_claimed = true;
-        out.addLabel("LEFT");
-        if (joy_left_rising && !(btn_top || btn_bottom)) {
-          clearSpeedLatch();
-          resetArmPattern();
+      float s = 0.0f, u = 0.5f, amount = 0.0f;
+      if (!computeSteer(x, y, s, u, amount)) {
+        resetPattern();
+      } else {
+        const bool go_left = (s < 0.0f);
+        const uint8_t dir_key = go_left ? 31 : 32;
+        const uint32_t el = advancePattern(now, dir_key, cfg_.steer_hold_pulse_period_ms);
+        const bool on = pulseOn(el, cfg_.steer_hold_pulse_on_ms, cfg_.steer_hold_pulse_period_ms);
+        const uint8_t arm_duty = (amount >= 0.50f) ? cfg_.two_arm_duty : ski_cfg::kDutyWeak;
+        if (go_left) {
+          const uint8_t target =
+              (speed_mode_ == 2 && cfg_.has_left_arm_2) ? ski_cfg::kLeftArm2 : ski_cfg::kLeftArm;
+          if (on) out.duty[target] = arm_duty;
+          left_arm_claimed = true;
+          out.addLabel((amount >= 0.50f) ? "LEFT" : "GENTLE L");
+          if (joy_left_rising && !(btn_top || btn_bottom)) {
+            clearSpeedLatch();
+            resetArmPattern();
+          }
+        } else {
+          if (on) out.duty[ski_cfg::kRightArm] = arm_duty;
+          out.addLabel((amount >= 0.50f) ? "RIGHT" : "GENTLE R");
         }
-      } else if (x >= kSteerDeadzone) {
-        out.duty[ski_cfg::kRightArm] = ski_cfg::kDutyStrong;
-        out.addLabel("RIGHT");
       }
     } else if (steer_mode_ == 1) {
-      const char* lbl = applyRabbitHop(out.duty, x, y, now);
+      const char* lbl = applyRabbitHop(out.duty, x, y, now, false);
       if (lbl) out.addLabel(lbl);
     } else if (steer_mode_ == 2) {
       const char* lbl = applyMotionSwipe(out.duty, x, y, now);
       if (lbl) out.addLabel(lbl);
     } else if (steer_mode_ == 4) {
-      const char* lbl = applyPhantomPan(out.duty, x, y);
+      const char* lbl = applyPhantomPan(out.duty, x, y, now);
+      if (lbl) out.addLabel(lbl);
+    } else if (steer_mode_ == 5) {
+      const char* lbl = applyDynamicPan(out.duty, x, y, now);
       if (lbl) out.addLabel(lbl);
     } else {
-      const char* lbl = applyDynamicPan(out.duty, x, y, now);
+      const char* lbl = applyRabbitHop(out.duty, x, y, now, true);
       if (lbl) out.addLabel(lbl);
     }
 
@@ -924,16 +1011,10 @@ class PlanEngine {
     return (idx < 4) ? kFourSlots[idx] : ski_cfg::kMotorCount;
   }
 
-  void setAllPresent(uint8_t duty[ski_cfg::kMotorCount], uint8_t val) const {
-    for (uint8_t i = 0; i < ski_cfg::kMotorCount; ++i) {
-      if (i == ski_cfg::kLeftArm2 && !cfg_.has_left_arm_2) continue;
-      duty[i] = val;
-    }
-  }
-
   void latchEmergency(uint32_t now_ms, bool increment_alarm_seq, StepOutput& out) {
     estop_latched_ = true;
     latched_alarm_active_ = true;
+    latched_alarm_start_ms_ = now_ms;
     latched_alarm_until_ms_ = now_ms + cfg_.latched_alarm_ms;
     all_clear_active_ = false;
     if (increment_alarm_seq) alarm_seq_++;
@@ -957,6 +1038,7 @@ class PlanEngine {
 
   void clearActiveCues() {
     emerg_active_ = false;
+    emerg_pulsing_ = false;
     stop_start_active_ = false;
     stop_latched_active_ = false;
     sweep_active_ = false;
@@ -984,41 +1066,69 @@ class PlanEngine {
     return static_cast<uint32_t>(el);
   }
 
-  // HaptiX Cutaneous Rabbit (3 crisp 40 ms taps at d14-d15 hopping across chest)
-  const char* applyRabbitHop(uint8_t duty[ski_cfg::kMotorCount], float x, float y, uint32_t now_ms) {
-    float mag = sqrtf(x * x + y * y);
-    if (mag > 1.0f) mag = 1.0f;
-    if (mag < kSteerDeadzone) {
+  // Upper-half-plane steering vector:
+  //   1. Requires |x| >= kSteerDeadzone (0.20) so pure vertical bumps never fire chest motors.
+  //   2. Ignores downward (-y) thumb droop completely (y <= steer_pos_y_deadband -> y_pos = 0),
+  //      so any full horizontal or down-diagonal push (7-9 or 3-5 o'clock) yields s = +-1.0 (pure L/R).
+  //   3. Retains "a little left / right" via EITHER sliding into +y along the upper rim (10-11 or
+  //      1-2 o'clock) OR a partial horizontal push (0.20 <= |x| < 1.0).
+  bool computeSteer(float x, float y, float& s, float& u, float& amount) const {
+    if (x < -1.0f) x = -1.0f;
+    if (x > 1.0f) x = 1.0f;
+    if (y < -1.0f) y = -1.0f;
+    if (y > 1.0f) y = 1.0f;
+    if (fabsf(x) < kSteerDeadzone) return false;
+
+    const float yd = (cfg_.steer_pos_y_deadband >= 0.0f && cfg_.steer_pos_y_deadband < 0.95f)
+                         ? cfg_.steer_pos_y_deadband
+                         : 0.0f;
+    const float y_pos = (y > yd) ? ((y - yd) / (1.0f - yd)) : 0.0f;
+
+    float rad = sqrtf(x * x + y_pos * y_pos);
+    if (rad > 1.0f) rad = 1.0f;
+    float r_mag = (rad - kSteerDeadzone) / (1.0f - kSteerDeadzone);
+    if (r_mag < 0.0f) r_mag = 0.0f;
+    if (r_mag > 1.0f) r_mag = 1.0f;
+
+    const float angle_frac = atan2f(x, y_pos) / kHalfPi;  // [-1..+1], +-1 whenever y_pos == 0
+    s = r_mag * angle_frac;
+    if (s < -1.0f) s = -1.0f;
+    if (s > 1.0f) s = 1.0f;
+    amount = fabsf(s);
+    u = 0.5f * (1.0f + s);  // 0=hard left, 0.5=center, 1=hard right
+    return amount > 0.0f;
+  }
+
+  // HaptiX Cutaneous Rabbit:
+  //   fast_soft=false (Step 1 = 1 RABBIT):  40 ms taps, 80 ms SOA, d14-d15
+  //   fast_soft=true  (Step 1 = 6 RABBIT2): 25 ms taps, 10 ms gap (35 ms SOA), d11-d13 (tuned for cross-chest merging)
+  const char* applyRabbitHop(uint8_t duty[ski_cfg::kMotorCount], float x, float y, uint32_t now_ms,
+                             bool fast_soft) {
+    float s = 0.0f, u = 0.5f, amount = 0.0f;
+    if (!computeSteer(x, y, s, u, amount)) {
       resetPattern();
       return nullptr;
     }
 
-    float r_norm = (mag - kSteerDeadzone) / (1.0f - kSteerDeadzone);
-    if (r_norm > 1.0f) r_norm = 1.0f;
-    const float urgency = (y < 0.0f) ? (0.35f * (1.0f - r_norm)) : (0.35f + 0.65f * r_norm);
-    const uint8_t tap_duty = (urgency >= 0.50f) ? ski_cfg::kDutyStrong : ski_cfg::kDutyRabbitLow;
+    const uint32_t tap_on_ms = fast_soft ? cfg_.rabbit2_tap_on_ms : cfg_.rabbit_tap_on_ms;
+    const uint32_t gap_ms = fast_soft ? cfg_.rabbit2_gap_ms : cfg_.rabbit_gap_ms;
+    const uint32_t pause_min = fast_soft ? cfg_.rabbit2_pause_min_ms : cfg_.rabbit_pause_min_ms;
+    const uint32_t pause_max = fast_soft ? cfg_.rabbit2_pause_max_ms : cfg_.rabbit_pause_max_ms;
+    const uint8_t d_low = fast_soft ? cfg_.rabbit2_duty_low : ski_cfg::kDutyRabbitLow;
+    const uint8_t d_high = fast_soft ? cfg_.rabbit2_duty_high : ski_cfg::kDutyStrong;
+    const uint8_t tap_duty = (amount >= 0.42f) ? d_high : d_low;
 
-    const uint32_t step_ms = cfg_.rabbit_tap_on_ms + cfg_.rabbit_gap_ms;
+    const uint32_t step_ms = tap_on_ms + gap_ms;
     const uint32_t pause_ms = static_cast<uint32_t>(lroundf(
-        static_cast<float>(cfg_.rabbit_pause_max_ms) -
-        static_cast<float>(cfg_.rabbit_pause_max_ms - cfg_.rabbit_pause_min_ms) * urgency));
+        static_cast<float>(pause_max) - static_cast<float>(pause_max - pause_min) * amount));
 
-    const float theta = atan2f(x, fabsf(y));
-    const float u = (theta + kHalfPi) / kPi;  // 0=left, 0.5=center, 1=right
-
-    // Target encoding: 0=left, 1=right, 2=both
+    // Target encoding: 0=left, 1=right
     uint8_t seq[3] = {0, 0, 0};
-    uint8_t seq_len = 3;
+    constexpr uint8_t seq_len = 3;
     uint8_t dir_key = 0;
     const char* label = nullptr;
 
-    if (fabsf(x) < kSteerDeadzone) {
-      dir_key = 3;  // center
-      seq[0] = 2;
-      seq[1] = 2;
-      seq_len = 2;
-      label = (y < 0.0f) ? "BACK" : "STRAIGHT";
-    } else if (x < 0.0f) {
+    if (s < 0.0f) {
       dir_key = 1;  // left
       if (u < 0.17f) {
         seq[0] = 0; seq[1] = 0; seq[2] = 0; label = "SHARP L";
@@ -1042,12 +1152,9 @@ class PlanEngine {
     const uint32_t elapsed = advancePattern(now_ms, dir_key, cycle_ms);
     const uint32_t step_idx = elapsed / step_ms;
     const uint32_t step_offset = elapsed % step_ms;
-    if (step_idx < seq_len && step_offset < cfg_.rabbit_tap_on_ms) {
+    if (step_idx < seq_len && step_offset < tap_on_ms) {
       const uint8_t target = seq[step_idx];
-      if (target == 2) {
-        duty[ski_cfg::kChestLeft] = tap_duty;
-        duty[ski_cfg::kChestRight] = tap_duty;
-      } else if (target == 0) {
+      if (target == 0) {
         duty[ski_cfg::kChestLeft] = tap_duty;
       } else {
         duty[ski_cfg::kChestRight] = tap_duty;
@@ -1056,91 +1163,84 @@ class PlanEngine {
     return label;
   }
 
-  // HaptiX Apparent Vibrotactile Motion Swipe (overlapping L->R / R->L at d14-d15)
+  // HaptiX Apparent Vibrotactile Motion Swipe (overlapping L->R / R->L; softer & slower for "a little")
   const char* applyMotionSwipe(uint8_t duty[ski_cfg::kMotorCount], float x, float y, uint32_t now_ms) {
-    float mag = sqrtf(x * x + y * y);
-    if (mag > 1.0f) mag = 1.0f;
-    if (mag < kSteerDeadzone) {
+    float s = 0.0f, u = 0.5f, amount = 0.0f;
+    if (!computeSteer(x, y, s, u, amount)) {
       resetPattern();
       return nullptr;
     }
 
-    float r_norm = (mag - kSteerDeadzone) / (1.0f - kSteerDeadzone);
-    if (r_norm > 1.0f) r_norm = 1.0f;
-    const float urgency = (y < 0.0f) ? (0.35f * (1.0f - r_norm)) : (0.35f + 0.65f * r_norm);
     const uint32_t rest_ms = static_cast<uint32_t>(lroundf(
         static_cast<float>(cfg_.swipe_rest_max_ms) -
-        static_cast<float>(cfg_.swipe_rest_max_ms - cfg_.swipe_rest_min_ms) * urgency));
+        static_cast<float>(cfg_.swipe_rest_max_ms - cfg_.swipe_rest_min_ms) * amount));
 
-    if (fabsf(x) < kSteerDeadzone) {
-      const uint32_t cycle_ms = cfg_.swipe_land_ms + rest_ms;
-      const uint32_t elapsed = advancePattern(now_ms, 3, cycle_ms);
-      if (elapsed < cfg_.swipe_land_ms) {
-        duty[ski_cfg::kChestLeft] = ski_cfg::kDutyRabbitLow;
-        duty[ski_cfg::kChestRight] = ski_cfg::kDutyRabbitLow;
-      }
-      return (y < 0.0f) ? "BACK" : "STRAIGHT";
-    }
-
-    const bool going_right = (x > 0.0f);
+    const bool going_right = (s > 0.0f);
     const uint8_t dir_key = going_right ? 2 : 1;
     const uint8_t first_m = going_right ? ski_cfg::kChestLeft : ski_cfg::kChestRight;
     const uint8_t last_m = going_right ? ski_cfg::kChestRight : ski_cfg::kChestLeft;
+    const uint8_t lead_d = (amount >= 0.50f) ? cfg_.swipe_lead_duty : ski_cfg::kDutyWeak;
+    const uint8_t land_d = (amount >= 0.50f) ? cfg_.swipe_land_duty : cfg_.swipe_straight_duty;
     const uint32_t t2_end = cfg_.swipe_soa_ms + cfg_.swipe_land_ms;
     const uint32_t cycle_ms = t2_end + rest_ms;
     const uint32_t elapsed = advancePattern(now_ms, dir_key, cycle_ms);
 
-    if (elapsed < cfg_.swipe_lead_ms) duty[first_m] = ski_cfg::kDutyRabbitLow;
-    if (elapsed >= cfg_.swipe_soa_ms && elapsed < t2_end) duty[last_m] = ski_cfg::kDutyStrong;
+    if (elapsed < cfg_.swipe_lead_ms) duty[first_m] = lead_d;
+    if (elapsed >= cfg_.swipe_soa_ms && elapsed < t2_end) duty[last_m] = land_d;
 
-    if (going_right) return (mag >= kSharpThreshold) ? "SHARP R" : "SWIPE R";
-    return (mag >= kSharpThreshold) ? "SHARP L" : "SWIPE L";
+    if (going_right) return (amount >= kSharpThreshold) ? "SHARP R" : "SWIPE R";
+    return (amount >= kSharpThreshold) ? "SHARP L" : "SWIPE L";
   }
 
-  // Static Phantom Tactile Sensation / Funneling (Seiler et al., EuroHaptics 2020):
-  // Simultaneous chest_left + chest_right power-law balance mapped into perceptible [d10..d15].
-  const char* applyPhantomPan(uint8_t duty[ski_cfg::kMotorCount], float x, float y) {
-    resetPattern();
-    float mag = sqrtf(x * x + y * y);
-    if (mag > 1.0f) mag = 1.0f;
-    if (mag < kSteerDeadzone) return nullptr;
-
-    const float theta = atan2f(x, fabsf(y));
-    const float u = (theta + kHalfPi) / kPi;  // 0=hard left, 0.5=center, 1=hard right
-    const float duty_min = static_cast<float>(cfg_.steer_min_duty);
-
-    const float w_l = sqrtf((1.0f - u) > 0.0f ? (1.0f - u) : 0.0f);
-    const float w_r = sqrtf(u > 0.0f ? u : 0.0f);
-    duty[ski_cfg::kChestLeft] = phantomDuty(w_l, duty_min);
-    duty[ski_cfg::kChestRight] = phantomDuty(w_r, duty_min);
-
-    if (fabsf(x) < kSteerDeadzone) return (y < 0.0f) ? "BACK" : "STRAIGHT";
-    if (x < 0.0f) return (mag >= kSharpThreshold) ? "SHARP L" : "PAN L";
-    return (mag >= kSharpThreshold) ? "SHARP R" : "PAN R";
-  }
-
-  // Dynamic Between-Tactor Display (Eguchi et al., EuroHaptics 2022):
-  // Hard L/R extremes: solid d15 on single chest motor.
-  // Between-tactor angles: 1 Hz trapezoidal perturbation with 100 ms power-law crossfade ramps,
-  // dwelling longer on the target side proportional to inverse distance.
-  const char* applyDynamicPan(uint8_t duty[ski_cfg::kMotorCount], float x, float y, uint32_t now_ms) {
-    float mag = sqrtf(x * x + y * y);
-    if (mag > 1.0f) mag = 1.0f;
-    if (mag < kSteerDeadzone) {
+  // Phantom Tactile Sensation / Funneling (Seiler et al., EuroHaptics 2020):
+  // Simultaneous chest_left + chest_right power-law balance mapped into [steer_min_duty..steer_max_duty],
+  // gated into countable ~2.6 Hz pulses while held.
+  const char* applyPhantomPan(uint8_t duty[ski_cfg::kMotorCount], float x, float y, uint32_t now_ms) {
+    float s = 0.0f, u = 0.5f, amount = 0.0f;
+    if (!computeSteer(x, y, s, u, amount)) {
       resetPattern();
       return nullptr;
     }
 
-    const float theta = atan2f(x, fabsf(y));
-    const float u = (theta + kHalfPi) / kPi;  // 0=hard left, 0.5=center, 1=hard right
+    const uint8_t dir_key = (s < 0.0f) ? 41 : 42;
+    const uint32_t elapsed = advancePattern(now_ms, dir_key, cfg_.steer_hold_pulse_period_ms);
+    if (pulseOn(elapsed, cfg_.steer_hold_pulse_on_ms, cfg_.steer_hold_pulse_period_ms)) {
+      const float duty_min = static_cast<float>(cfg_.steer_min_duty);
+      const float duty_max = static_cast<float>(cfg_.steer_max_duty);
+      const float w_l = sqrtf((1.0f - u) > 0.0f ? (1.0f - u) : 0.0f);
+      const float w_r = sqrtf(u > 0.0f ? u : 0.0f);
+      duty[ski_cfg::kChestLeft] = phantomDuty(w_l, duty_min, duty_max);
+      duty[ski_cfg::kChestRight] = phantomDuty(w_r, duty_min, duty_max);
+    }
+
+    if (s < 0.0f) return (amount >= kSharpThreshold) ? "SHARP L" : "PAN L";
+    return (amount >= kSharpThreshold) ? "SHARP R" : "PAN R";
+  }
+
+  // Dynamic Between-Tactor Display (Eguchi et al., EuroHaptics 2022):
+  // Hard L/R extremes (including any -y thumb droop): pulsed steer_max_duty (d13) on single chest motor.
+  // Between-tactor angles (+y upper rim or partial |x|): ~1.67 Hz (600 ms) trapezoidal perturbation
+  // with 60 ms power-law crossfade ramps, dwelling longer on the target side.
+  const char* applyDynamicPan(uint8_t duty[ski_cfg::kMotorCount], float x, float y, uint32_t now_ms) {
+    float s = 0.0f, u = 0.5f, amount = 0.0f;
+    if (!computeSteer(x, y, s, u, amount)) {
+      resetPattern();
+      return nullptr;
+    }
+
     const float duty_min = static_cast<float>(cfg_.steer_min_duty);
+    const float duty_max = static_cast<float>(cfg_.steer_max_duty);
 
     if (u <= kPanCutoff) {
-      resetPattern();
-      duty[ski_cfg::kChestLeft] = ski_cfg::kDutyStrong;
+      const uint32_t elapsed = advancePattern(now_ms, 51, cfg_.steer_hold_pulse_period_ms);
+      if (pulseOn(elapsed, cfg_.steer_hold_pulse_on_ms, cfg_.steer_hold_pulse_period_ms)) {
+        duty[ski_cfg::kChestLeft] = cfg_.steer_max_duty;
+      }
     } else if (u >= 1.0f - kPanCutoff) {
-      resetPattern();
-      duty[ski_cfg::kChestRight] = ski_cfg::kDutyStrong;
+      const uint32_t elapsed = advancePattern(now_ms, 52, cfg_.steer_hold_pulse_period_ms);
+      if (pulseOn(elapsed, cfg_.steer_hold_pulse_on_ms, cfg_.steer_hold_pulse_period_ms)) {
+        duty[ski_cfg::kChestRight] = cfg_.steer_max_duty;
+      }
     } else {
       const uint32_t period_ms = (cfg_.dyn_pan_period_ms >= 200) ? cfg_.dyn_pan_period_ms : 200;
       uint32_t ramp_ms = cfg_.dyn_pan_ramp_ms;
@@ -1150,28 +1250,29 @@ class PlanEngine {
       const uint32_t dwell_a = static_cast<uint32_t>(lroundf((1.0f - u) * static_cast<float>(dwell_total)));
       const uint32_t dwell_b = dwell_total - dwell_a;
 
-      const uint32_t elapsed = advancePattern(now_ms, 4, period_ms);
+      const uint32_t elapsed = advancePattern(now_ms, 50, period_ms);
       if (elapsed < dwell_a) {
-        duty[ski_cfg::kChestLeft] = ski_cfg::kDutyStrong;
+        duty[ski_cfg::kChestLeft] = cfg_.steer_max_duty;
         duty[ski_cfg::kChestRight] = 0;
       } else if (elapsed < dwell_a + ramp_ms) {
         const float frac = static_cast<float>(elapsed - dwell_a) / static_cast<float>(ramp_ms);
-        duty[ski_cfg::kChestLeft] = phantomDuty(sqrtf((1.0f - frac) > 0.0f ? (1.0f - frac) : 0.0f), duty_min);
-        duty[ski_cfg::kChestRight] = phantomDuty(sqrtf(frac > 0.0f ? frac : 0.0f), duty_min);
+        duty[ski_cfg::kChestLeft] =
+            phantomDuty(sqrtf((1.0f - frac) > 0.0f ? (1.0f - frac) : 0.0f), duty_min, duty_max);
+        duty[ski_cfg::kChestRight] = phantomDuty(sqrtf(frac > 0.0f ? frac : 0.0f), duty_min, duty_max);
       } else if (elapsed < dwell_a + ramp_ms + dwell_b) {
         duty[ski_cfg::kChestLeft] = 0;
-        duty[ski_cfg::kChestRight] = ski_cfg::kDutyStrong;
+        duty[ski_cfg::kChestRight] = cfg_.steer_max_duty;
       } else {
         const float frac =
             static_cast<float>(elapsed - (dwell_a + ramp_ms + dwell_b)) / static_cast<float>(ramp_ms);
-        duty[ski_cfg::kChestLeft] = phantomDuty(sqrtf(frac > 0.0f ? frac : 0.0f), duty_min);
-        duty[ski_cfg::kChestRight] = phantomDuty(sqrtf((1.0f - frac) > 0.0f ? (1.0f - frac) : 0.0f), duty_min);
+        duty[ski_cfg::kChestLeft] = phantomDuty(sqrtf(frac > 0.0f ? frac : 0.0f), duty_min, duty_max);
+        duty[ski_cfg::kChestRight] =
+            phantomDuty(sqrtf((1.0f - frac) > 0.0f ? (1.0f - frac) : 0.0f), duty_min, duty_max);
       }
     }
 
-    if (fabsf(x) < kSteerDeadzone) return (y < 0.0f) ? "BACK" : "STRAIGHT";
-    if (x < 0.0f) return (mag >= kSharpThreshold) ? "SHARP L" : "DYN L";
-    return (mag >= kSharpThreshold) ? "SHARP R" : "DYN R";
+    if (s < 0.0f) return (amount >= kSharpThreshold) ? "SHARP L" : "DYN L";
+    return (amount >= kSharpThreshold) ? "SHARP R" : "DYN R";
   }
 
   // Speed Mode 3: 1-motor left-arm fast intensity ramp (d0->d15 Faster, d15->d0 Slower)
@@ -1276,14 +1377,21 @@ class PlanEngine {
 
   // Runtime state
   bool sleeping_ = false;
+  bool sleep_ignore_click_ = false;
+  bool sleep_ignore_top_ = false;
+  bool sleep_ignore_bottom_ = false;
+  bool sleep_ignore_btn_a_ = false;
   bool was_connected_ = false;
   bool emerg_active_ = false;
+  bool emerg_pulsing_ = false;
+  uint32_t emerg_start_ms_ = 0;
   uint32_t emerg_until_ms_ = 0;
   bool emerg_both_arms_ = false;
 
   // Latched E-Stop state (Step 3 == 3)
   bool estop_latched_ = false;
   bool latched_alarm_active_ = false;
+  uint32_t latched_alarm_start_ms_ = 0;
   uint32_t latched_alarm_until_ms_ = 0;
   bool latch_reset_holding_ = false;
   bool latch_reset_handled_ = false;

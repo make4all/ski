@@ -30,18 +30,8 @@ bool JoystickHat::read(int8_t& x, int8_t& y, bool& pressed) {
   return true;
 }
 
-int8_t JoystickHat::unwrap(int8_t v, Axis& a, bool recent) {
-  const bool wrapped = recent && a.run < kWrapMaxRun &&
-                       ((a.last <= -kWrapRail && v >= kWrapFar) ||
-                        (a.last >= kWrapRail && v <= -kWrapFar));
-  if (wrapped) {
-    a.run++;
-    wraps_++;
-    return a.last < 0 ? -127 : 127;  // a.last stays on the rail
-  }
-  a.run = 0;
-  a.last = v;
-  return v;
+int8_t JoystickHat::unwrap(int8_t v, JoystickUnwrapAxis& a, bool recent) {
+  return a.step(v, recent, wraps_);
 }
 
 bool JoystickHat::readRaw(uint16_t& x, uint16_t& y) {
