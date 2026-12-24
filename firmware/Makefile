@@ -49,10 +49,17 @@ $(VOICE_HDR): $(VOICE_WAVS) tools/gen_voice_header.py
 compile: $(PREP)
 	$(CLI) compile --fqbn $(FQBN) --libraries libraries --build-path $(BUILD) --warnings default $(SKETCH)
 
+define need_port
+	@test -n "$(PORT)" || { echo "No USB serial port found (/dev/cu.usbmodem* or /dev/ttyACM*)."; \
+	  echo "Plug in the board (hold its side button while plugging in to enter download mode), run 'make ports', or pass PORT=/dev/cu.xxx"; exit 1; }
+endef
+
 upload: compile
+	$(need_port)
 	$(CLI) upload --fqbn $(FQBN) --port $(PORT) --input-dir $(BUILD) $(SKETCH)
 
 monitor:
+	$(need_port)
 	$(CLI) monitor --port $(PORT) --config baudrate=$(BAUD)
 
 flash: upload monitor
