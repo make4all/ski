@@ -6,6 +6,7 @@ Usage:
   python3 tools/pull_logs.py sync   [--port /dev/cu.usbmodem*]
   python3 tools/pull_logs.py pull   [--port /dev/cu.usbmodem*] [--out logs]
   python3 tools/pull_logs.py clear  [--port /dev/cu.usbmodem*] [--yes]
+  python3 tools/pull_logs.py format [--port /dev/cu.usbmodem*] [--yes]
   python3 tools/pull_logs.py decode <path/to/ski_log.bin> [--out logs/decoded]
 """
 
@@ -603,9 +604,13 @@ def save_decoded(
 
 
 def send_and_wait(
-    ser: SerialLink, cmd: str, prefixes: Tuple[str, ...], timeout_s: float = 8.0
+    ser: SerialLink,
+    cmd: str,
+    prefixes: Tuple[str, ...],
+    timeout_s: float = 8.0,
+    retry_s: float = 1.2,
 ) -> str:
-    """Send a command and retry every 1.2 s until a matching response line arrives."""
+    """Send a command and retry every `retry_s` until a matching response line arrives."""
     deadline = time.monotonic() + timeout_s
     next_send = 0.0
     seen: List[str] = []
@@ -613,7 +618,7 @@ def send_and_wait(
         now = time.monotonic()
         if now >= next_send:
             ser.write_line(cmd)
-            next_send = now + 1.2
+            next_send = now + retry_s
         line = ser.read_line(0.3)
         if not line:
             continue
@@ -650,7 +655,9 @@ def cmd_pull(port: str, out_root: Path) -> None:
     pull_tz = int(now_local.utcoffset().total_seconds()) if now_local.utcoffset() else 0
 
     with SerialLink(port) as ser:
-        begin_line = send_and_wait(ser, "LOG DUMP", ("LOGDUMP_BEGIN ", "LOGDUMP_ERR"))
+        begin_line = send_and_wait(
+            ser, "LOG DUMP", ("LOGDUMP_BEGIN ", "LOGDUMP_ERR"), timeout_s=12.0, retry_s=6.0
+        )
         if begin_line.startswith("LOGDUMP_ERR"):
             sys.exit(f"Device error: {begin_line}")
         meta = parse_kv(begin_line[len("LOGDUMP_BEGIN ") :])
@@ -700,7 +707,17 @@ def cmd_clear(port: str, yes: bool) -> None:
             print("Cancelled.")
             return
     with SerialLink(port) as ser:
-        print(send_and_wait(ser, "LOG CLEAR", ("LOGCLEAR_",)))
+        print(send_and_wait(ser, "LOG CLEAR", ("LOGCLEAR_",), timeout_s=12.0, retry_s=6.0))
+
+
+def cmd_format(port: str, yes: bool) -> None:
+    if not yes:
+        ans = input("Format unmounted LittleFS partition on the M5StickS3? [y/N]: ").strip().lower()
+        if ans != "y":
+            print("Cancelled.")
+            return
+    with SerialLink(port) as ser:
+        print(send_and_wait(ser, "LOG FORMAT", ("LOGFORMAT_",), timeout_s=20.0, retry_s=10.0))
 
 
 def main() -> None:
@@ -718,6 +735,10 @@ def main() -> None:
     p_clear = sub.add_parser("clear")
     p_clear.add_argument("--port", default=None)
     p_clear.add_argument("--yes", action="store_true")
+
+    p_fmt = sub.add_parser("format")
+    p_fmt.add_argument("--port", default=None)
+    p_fmt.add_argument("--yes", action="store_true")
 
     p_dec = sub.add_parser("decode")
     p_dec.add_argument("binfile")
@@ -738,6 +759,8 @@ def main() -> None:
         cmd_pull(port, Path(args.out))
     elif args.cmd == "clear":
         cmd_clear(port, args.yes)
+    elif args.cmd == "format":
+        cmd_format(port, args.yes)
 
 
 if __name__ == "__main__":

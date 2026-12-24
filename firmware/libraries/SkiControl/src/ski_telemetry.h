@@ -21,7 +21,7 @@ namespace ski_ctl {
 
 constexpr uint8_t kLogMagic = 0x53;    // 'S'
 constexpr uint8_t kLogVersion = 1;
-constexpr uint32_t kLogFwTag = 20261221;
+constexpr uint32_t kLogFwTag = 20261224;
 
 enum class RecType : uint8_t {
   kBoot = 1,
