@@ -1,18 +1,20 @@
 // Pure C++17 Ski Guide Control Engine (no Arduino deps — tested natively with clang++).
 //
 // 5-Step Spoken Setup Mode (Side BtnB to enter/save, Joystick L/R = tabs, U/D or BtnA = pick):
-//   Step 1 - Steering Style   (1..6): 1=RABBIT (HaptiX), 2=SWIPE (HaptiX), 3=2-ARM,
+//   Step 1 - Steering Style   (1..7): 1=RABBIT (HaptiX), 2=SWIPE (HaptiX), 3=2-ARM,
 //                                     4=PHANTOM (Seiler 2020), 5=DYN-PAN (Eguchi 2022),
-//                                     6=RABBIT2 (fast/soft merging rabbit)
+//                                     6=RABBIT2 (fast/soft merging rabbit),
+//                                     7=1-SIDE (single-side chest pulse: freq + intensity ramp)
 //   Step 2 - Stop / E-Stop    (1..2): 1=STICK CLK (2x=Check/Sleep, Front M5=E-Stop)
 //                                     2=FRONT M5  (2x=Check/Sleep, Stick Click=E-Stop)
 //   Step 3 - E-Stop Behavior  (1..2): 1=BOTH BK ON  (E-Stop button + Blue+Red squeeze, min 1 s buzz)
 //                                     2=BOTH BK OFF (E-Stop on dedicated btn only; Blue+Red=Slow)
 //                                     (3=LATCH 5S exists in code but is disabled, see kNumEstopModes)
-//   Step 4 - Left-Arm Speed   (1..4): 1=1-MTR HI/LO (weak d10 Faster / strong d15 Slower)
-//                                     2=2-MTR SWIPE (elbow<->wrist overlapping swipe)
-//                                     3=1-MTR RAMP  (d0<->d15 fast intensity sweep)
-//                                     4=1-MTR PULSE (parking-sensor accelerando Faster / ritardando Slower)
+//   Step 4 - Left-Arm Speed   (1..4, Faster = lower arm left_arm_2 ONLY, Slower = upper arm left_arm ONLY):
+//                                     1=SPLIT HI/LO (weak d10 lower Faster / strong d15 upper Slower)
+//                                     2=2-MTR SPLIT (pure d15 positional pulses: lower Faster / upper Slower)
+//                                     3=SPLIT RAMP  (d0->d15 lower Faster / d15->d0 upper Slower)
+//                                     4=SPLIT PULSE (accelerando lower Faster / ritardando upper Slower)
 //   Step 5 - Fall Detection   (1..6): 1=OFF, 2=IMPACT, 3=FREEFALL, 4=IMP+STILL, 5=SPIN+IMP, 6=VERT DROP
 #pragma once
 
@@ -25,7 +27,7 @@
 namespace ski_ctl {
 
 constexpr uint8_t kNumSetupSteps = 5;
-constexpr uint8_t kNumSteerModes = 6;
+constexpr uint8_t kNumSteerModes = 7;
 constexpr uint8_t kNumStopButtons = 2;
 // LATCH 5S (mode 3) is DISABLED: we are not using it. Setup only offers modes 1-2, a saved or
 // configured 3 falls back to 1, and the guide never sends the latched flags. The latch code below
@@ -42,6 +44,7 @@ inline const char* steerLabel(uint8_t m) {
     case 4: return "PHANTOM";
     case 5: return "DYN-PAN";
     case 6: return "RABBIT2";
+    case 7: return "1-SIDE";
     default: return "RABBIT";
   }
 }
@@ -61,11 +64,11 @@ inline const char* estopModeLabel(uint8_t m) {
 
 inline const char* speedModeLabel(uint8_t m) {
   switch (m) {
-    case 1: return "1-MTR HI/LO";
-    case 2: return "2-MTR SWIPE";
-    case 3: return "1-MTR RAMP";
-    case 4: return "1-MTR PULSE";
-    default: return "1-MTR HI/LO";
+    case 1: return "SPLIT HI/LO";
+    case 2: return "2-MTR SPLIT";
+    case 3: return "SPLIT RAMP";
+    case 4: return "SPLIT PULSE";
+    default: return "SPLIT HI/LO";
   }
 }
 
@@ -126,36 +129,60 @@ struct EngineConfig {
   uint32_t sleep_prompt_ms = ski_cfg::kSleepPromptMs;
   uint32_t setup_timeout_ms = ski_cfg::kSetupTimeoutMs;
 
+  float rabbit_single_side_amount = ski_cfg::kRabbitSingleSideAmount;
   uint32_t rabbit_tap_on_ms = ski_cfg::kRabbitTapOnMs;
   uint32_t rabbit_gap_ms = ski_cfg::kRabbitGapMs;
-  uint32_t rabbit_pause_min_ms = ski_cfg::kRabbitPauseMinMs;
-  uint32_t rabbit_pause_max_ms = ski_cfg::kRabbitPauseMaxMs;
+  uint32_t rabbit_pause_ms = ski_cfg::kRabbitPauseMs;
+  uint8_t rabbit_duty = ski_cfg::kRabbitDuty;
 
   uint32_t rabbit2_tap_on_ms = ski_cfg::kRabbit2TapOnMs;
   uint32_t rabbit2_gap_ms = ski_cfg::kRabbit2GapMs;
   uint32_t rabbit2_pause_min_ms = ski_cfg::kRabbit2PauseMinMs;
   uint32_t rabbit2_pause_max_ms = ski_cfg::kRabbit2PauseMaxMs;
+  float rabbit2_opp_amp_max = ski_cfg::kRabbit2OppAmpMax;
+  float rabbit2_opp_amp_min = ski_cfg::kRabbit2OppAmpMin;
   uint8_t rabbit2_duty_low = ski_cfg::kRabbit2DutyLow;
   uint8_t rabbit2_duty_high = ski_cfg::kRabbit2DutyHigh;
 
-  uint32_t swipe_lead_ms = ski_cfg::kSwipeLeadMs;
-  uint32_t swipe_soa_ms = ski_cfg::kSwipeSoaMs;
-  uint32_t swipe_land_ms = ski_cfg::kSwipeLandMs;
+  float swipe_single_side_amount = ski_cfg::kSwipeSingleSideAmount;
+  uint32_t swipe_dur_min_ms = ski_cfg::kSwipeDurMinMs;
+  uint32_t swipe_dur_max_ms = ski_cfg::kSwipeDurMaxMs;
+  float swipe_ramp_frac = ski_cfg::kSwipeRampFrac;
   uint32_t swipe_rest_min_ms = ski_cfg::kSwipeRestMinMs;
   uint32_t swipe_rest_max_ms = ski_cfg::kSwipeRestMaxMs;
-  uint8_t swipe_lead_duty = ski_cfg::kSwipeLeadDuty;
-  uint8_t swipe_land_duty = ski_cfg::kSwipeLandDuty;
-  uint8_t swipe_straight_duty = ski_cfg::kSwipeStraightDuty;
+
+  uint32_t arm_split_fast_on_ms = ski_cfg::kArmSplitFastOnMs;
+  uint32_t arm_split_slow_on_ms = ski_cfg::kArmSplitSlowOnMs;
+  uint32_t arm_split_rest_ms = ski_cfg::kArmSplitRestMs;
 
   uint8_t two_arm_duty = ski_cfg::kTwoArmDuty;
-  float steer_pos_y_deadband = ski_cfg::kSteerPosYDeadband;
   uint32_t steer_hold_pulse_on_ms = ski_cfg::kSteerHoldPulseOnMs;
   uint32_t steer_hold_pulse_period_ms = ski_cfg::kSteerHoldPulsePeriodMs;
+  bool cross_snap = ski_cfg::kCrossSnapEnabled;
+  float cross_y_split = ski_cfg::kCrossYSplit;
+  float cross_y_hyst = ski_cfg::kCrossYHysteresis;
+  float cross_x_split = ski_cfg::kCrossXSplit;
+  float cross_x_hyst = ski_cfg::kCrossXHysteresis;
+  uint32_t cross_avg_ms = ski_cfg::kCrossAvgMs;
+
+  float spatial_center_max_beta = ski_cfg::kSpatialCenterMaxBeta;
+  float phantom_min_intensity = ski_cfg::kPhantomMinIntensity;
+  bool phantom_breathing = ski_cfg::kPhantomBreathing;
+  uint32_t phantom_breath_period_ms = ski_cfg::kPhantomBreathPeriodMs;
+  float phantom_breath_min_scale = ski_cfg::kPhantomBreathMinScale;
 
   uint32_t dyn_pan_period_ms = ski_cfg::kDynPanPeriodMs;
   uint32_t dyn_pan_ramp_ms = ski_cfg::kDynPanRampMs;
-  uint8_t steer_min_duty = ski_cfg::kSteerMinDuty;
-  uint8_t steer_max_duty = ski_cfg::kSteerMaxDuty;
+  float dyn_pan_span_deg = ski_cfg::kDynPanSpanDeg;
+  float dyn_pan_decay_deg = ski_cfg::kDynPanDecayDeg;
+  float dyn_pan_min_beta = ski_cfg::kDynPanMinBeta;
+  float dyn_pan_on_tactor_amount = ski_cfg::kDynPanOnTactorAmount;
+
+  uint32_t single_pulse_on_ms = ski_cfg::kSinglePulseOnMs;
+  float single_pulse_freq_min_hz = ski_cfg::kSinglePulseFreqMinHz;
+  float single_pulse_freq_max_hz = ski_cfg::kSinglePulseFreqMaxHz;
+  float single_pulse_amp_min = ski_cfg::kSinglePulseAmpMin;
+  float single_pulse_amp_max = ski_cfg::kSinglePulseAmpMax;
 
   uint32_t speed_hilo_hold_ms = ski_cfg::kSpeedHiloHoldMs;
   uint32_t speed_ramp_step_ms = ski_cfg::kSpeedRampStepMs;
@@ -201,6 +228,14 @@ struct StepOutput {
   bool reset_cleared = false;
   bool reset_refused = false;
   CheckResult check_result = CheckResult::kNone;
+
+  // Inputs as the engine actually used them this step (after the cross-snap layer): telemetry logs
+  // these so a vertical speed push is not recorded as a steer. eff_valid is false before step().
+  bool eff_valid = false;
+  float eff_x = 0.0f;
+  float eff_y = 0.0f;
+  bool eff_btn_top = false;
+  bool eff_btn_bottom = false;
 
   void addLabel(const char* lbl) {
     if (lbl && label_count < 3) labels[label_count++] = lbl;
@@ -444,6 +479,23 @@ class PlanEngine {
     const bool both_back_now = btn_top && btn_bottom;
     const bool both_back_rising = both_back_now && !both_back_prev_;
     both_back_prev_ = both_back_now;
+
+    // Cross-snap input layer under every steering style (see ski_config.h). Runs after the physical
+    // both-back E-Stop test so a stick push can never combine with a held Blue/Red into an E-Stop.
+    if (cfg_.cross_snap) {
+      bool up = false, down = false;
+      snapCross(now, x, y, up, down);
+      btn_top = btn_top || up;
+      btn_bottom = btn_bottom || down;
+    } else {
+      cross_vertical_ = false;
+      avg_valid_ = false;
+    }
+    out.eff_valid = true;
+    out.eff_x = x;
+    out.eff_y = y;
+    out.eff_btn_top = btn_top;
+    out.eff_btn_bottom = btn_bottom;
 
     const bool stop_rising = stop_btn_raw && !stop_btn_prev_;
     const bool stop_falling = !stop_btn_raw && stop_btn_prev_;
@@ -745,10 +797,10 @@ class PlanEngine {
     const bool joy_left_rising = joy_left_now && !joy_left_prev_;
     joy_left_prev_ = joy_left_now;
 
-    // 3a. Steering Style (1=RABBIT, 2=SWIPE, 3=2-ARM, 4=PHANTOM, 5=DYN-PAN, 6=RABBIT2)
+    // 3a. Steering Style (1=RABBIT, 2=SWIPE, 3=2-ARM, 4=PHANTOM, 5=DYN-PAN, 6=RABBIT2, 7=1-SIDE)
     if (steer_mode_ == 3) {
-      float s = 0.0f, u = 0.5f, amount = 0.0f;
-      if (!computeSteer(x, y, s, u, amount)) {
+      float s = 0.0f, amount = 0.0f;
+      if (!computeSteer(x, s, amount)) {
         resetPattern();
       } else {
         const bool go_left = (s < 0.0f);
@@ -772,19 +824,22 @@ class PlanEngine {
         }
       }
     } else if (steer_mode_ == 1) {
-      const char* lbl = applyRabbitHop(out.duty, x, y, now, false);
+      const char* lbl = applyRabbitHop(out.duty, x, now, false);
       if (lbl) out.addLabel(lbl);
     } else if (steer_mode_ == 2) {
-      const char* lbl = applyMotionSwipe(out.duty, x, y, now);
+      const char* lbl = applyMotionSwipe(out.duty, x, now);
       if (lbl) out.addLabel(lbl);
     } else if (steer_mode_ == 4) {
-      const char* lbl = applyPhantomPan(out.duty, x, y, now);
+      const char* lbl = applyPhantomPan(out.duty, x, now);
       if (lbl) out.addLabel(lbl);
     } else if (steer_mode_ == 5) {
-      const char* lbl = applyDynamicPan(out.duty, x, y, now);
+      const char* lbl = applyDynamicPan(out.duty, x, now);
+      if (lbl) out.addLabel(lbl);
+    } else if (steer_mode_ == 6) {
+      const char* lbl = applyRabbitHop(out.duty, x, now, true);
       if (lbl) out.addLabel(lbl);
     } else {
-      const char* lbl = applyRabbitHop(out.duty, x, y, now, true);
+      const char* lbl = applySingleSidePulse(out.duty, x, now);
       if (lbl) out.addLabel(lbl);
     }
 
@@ -837,7 +892,7 @@ class PlanEngine {
       if (speed_mode_ == 2 || speed_mode_ == 3 || speed_mode_ == 4) {
         SeqTiming seq;
         if (speed_mode_ == 2) {
-          seq = applyArmSpeedSwipe(out.duty, faster, now);
+          seq = applyArmSpeedSplit(out.duty, faster, now);
         } else if (speed_mode_ == 3) {
           seq = applyArmSpeedRamp(out.duty, faster, now);
         } else {
@@ -859,7 +914,8 @@ class PlanEngine {
           }
         }
       } else {
-        // Speed Mode 1: 1-MTR HI/LO (Faster = 2 weak d10 pulses on tap / solid held; Slower = solid d15)
+        // Speed Mode 1: SPLIT HI/LO (Faster = 2 weak d10 pulses on lower arm; Slower = solid d15 on upper arm)
+        const uint8_t target_m = speedTargetMotor(faster);
         if (speed_btn_rising) {
           arm_pattern_active_ = true;
           arm_pattern_start_ms_ = now;
@@ -872,9 +928,9 @@ class PlanEngine {
         }
         if (faster && arm_pattern_active_) {
           const int32_t el = ticksDiff(now, arm_pattern_start_ms_);
-          out.duty[ski_cfg::kLeftArm] = (el >= 200 && el < 320) ? 0 : ski_cfg::kDutyWeak;
+          out.duty[target_m] = (el >= 200 && el < 320) ? 0 : ski_cfg::kDutyWeak;
         } else {
-          out.duty[ski_cfg::kLeftArm] = faster ? ski_cfg::kDutyWeak : ski_cfg::kDutyStrong;
+          out.duty[target_m] = faster ? ski_cfg::kDutyWeak : ski_cfg::kDutyStrong;
         }
       }
       left_arm_claimed = true;
@@ -884,16 +940,17 @@ class PlanEngine {
       clearSpeedLatch();
     }
 
-    // Apply Non-Emergency Stop rapid strong pulse on ONE left-arm motor only (left_arm, addr 0)
+    // Apply Non-Emergency Stop steady 2.5 Hz pulse on BOTH left-arm motors (upper left_arm + lower left_arm_2)
     if (non_emerg_stop) {
       if (!stop_start_active_) {
         stop_start_active_ = true;
         stop_start_ms_ = now;
       }
       const uint32_t el = now - stop_start_ms_;
-      out.duty[ski_cfg::kLeftArm] =
+      const uint8_t stop_d =
           pulseOn(el, cfg_.stop_pulse_on_ms, cfg_.stop_pulse_period_ms) ? ski_cfg::kDutyStrong : 0;
-      out.duty[ski_cfg::kLeftArm2] = 0;
+      out.duty[ski_cfg::kLeftArm] = stop_d;
+      out.duty[ski_cfg::kLeftArm2] = cfg_.has_left_arm_2 ? stop_d : 0;
       left_arm_claimed = true;
       out.prependLabel("STOP");
     } else {
@@ -956,19 +1013,29 @@ class PlanEngine {
  private:
   static constexpr float kHalfPi = 1.57079632679f;
   static constexpr float kPi = 3.14159265359f;
-  static constexpr float kSteerDeadzone = 0.20f;
+  static constexpr float kSteerDeadzone = ski_cfg::kSteerDeadzone;
   static constexpr float kSharpThreshold = 0.65f;
-  static constexpr float kPanCutoff = 0.08f;
 
-  // Map a normalized power-law weight [kPanCutoff..1] into perceptible VibraForge duty [duty_min..15].
-  static uint8_t phantomDuty(float weight, float duty_min, float duty_max = 15.0f) {
-    if (weight < kPanCutoff) return 0;
-    float frac = (weight - kPanCutoff) / (1.0f - kPanCutoff);
-    if (frac > 1.0f) frac = 1.0f;
-    const long d = lroundf(duty_min + (duty_max - duty_min) * frac);
-    if (d <= 0) return 0;
-    if (d >= 15) return 15;
-    return static_cast<uint8_t>(d);
+  // Quarter-sine attack / sustain / decay envelope for Tactile Brush pulses, sampled at discrete
+  // bin midpoint (tau_ms + 2.5 ms) so t = 0 ms has immediate non-zero onset at 200 Hz.
+  static float swipeEnvelope(uint32_t tau_ms, uint32_t dur_ms, float ramp_frac) {
+    if (dur_ms == 0 || tau_ms >= dur_ms) return 0.0f;
+    const float d = static_cast<float>(dur_ms);
+    float rf = ramp_frac;
+    if (rf < 0.0f) rf = 0.0f;
+    if (rf > 0.5f) rf = 0.5f;
+    const float r = rf * d;
+    if (r < 1.0f) return 1.0f;
+    float t = static_cast<float>(tau_ms) + 2.5f;
+    if (t > d - 2.5f && d > 5.0f) t = d - 2.5f;
+    if (t < r) {
+      return sinf(kHalfPi * (t / r));
+    }
+    if (t > d - r) {
+      const float rem = d - t;
+      return (rem > 0.0f) ? sinf(kHalfPi * (rem / r)) : 0.0f;
+    }
+    return 1.0f;
   }
 
   struct SeqTiming {
@@ -1024,6 +1091,9 @@ class PlanEngine {
   void resetPattern() {
     pattern_active_ = false;
     pattern_dir_ = 0;
+    rabbit_latched_n_ = 0;
+    swipe_latched_dur_ms_ = 0;
+    swipe_latched_rest_ms_ = 0;
   }
 
   void resetArmPattern() {
@@ -1066,216 +1136,468 @@ class PlanEngine {
     return static_cast<uint32_t>(el);
   }
 
-  // Upper-half-plane steering vector:
-  //   1. Requires |x| >= kSteerDeadzone (0.20) so pure vertical bumps never fire chest motors.
-  //   2. Ignores downward (-y) thumb droop completely (y <= steer_pos_y_deadband -> y_pos = 0),
-  //      so any full horizontal or down-diagonal push (7-9 or 3-5 o'clock) yields s = +-1.0 (pure L/R).
-  //   3. Retains "a little left / right" via EITHER sliding into +y along the upper rim (10-11 or
-  //      1-2 o'clock) OR a partial horizontal push (0.20 <= |x| < 1.0).
-  bool computeSteer(float x, float y, float& s, float& u, float& amount) const {
+  // Cross-snap FIRST, then running average:
+  //   1. Snap raw (x, y) onto the cross axes:
+  //      - raw radius < kSteerDeadzone -> centred (0, 0), and immediately clear the running average
+  //        so letting go of the stick stops output on the very first frame.
+  //      - raw |y| > cross_y_split (with hysteresis) -> speed push (0, y); x snaps to 0 BEFORE averaging
+  //        so sideways drift during a speed push never charges avg_x_.
+  //      - otherwise -> steering band (x, 0); y snaps to 0 and |x| < cross_x_split (with hysteresis)
+  //        snaps x to 0 BEFORE averaging so sub-threshold wobble never pre-charges avg_x_.
+  //   2. Smooth the snapped (sx, sy) with the time-based EMA (cross_avg_ms; 0 = raw).
+  //   3. Emit FASTER/SLOWER only once smoothed |avg_y_| >= 0.5 * cross_y_split (rejecting single-frame
+  //      droop blips), or emit smoothed steering avg_x_ once |avg_x_| >= kSteerDeadzone.
+  void snapCross(uint32_t now, float& x, float& y, bool& up, bool& down) {
+    const float raw_r = sqrtf(x * x + y * y);
+    if (raw_r < kSteerDeadzone) {  // centred: clear hysteresis & average immediately
+      cross_vertical_ = false;
+      cross_horizontal_ = false;
+      avg_x_ = 0.0f;
+      avg_y_ = 0.0f;
+      avg_ms_ = now;
+      avg_valid_ = true;
+      x = 0.0f;
+      y = 0.0f;
+      return;
+    }
+
+    const float ax = fabsf(x);
+    const float ay = fabsf(y);
+    float sx = 0.0f;
+    float sy = 0.0f;
+
+    cross_vertical_ = cross_vertical_ ? (ay > cfg_.cross_y_split - cfg_.cross_y_hyst)
+                                      : (ay > cfg_.cross_y_split);
+    if (cross_vertical_) {  // speed push: x snaps to 0 before averaging
+      cross_horizontal_ = false;
+      sx = 0.0f;
+      sy = y;
+    } else {  // steering band: y snaps to 0, and small |x| snaps to 0 before averaging
+      sy = 0.0f;
+      cross_horizontal_ = cross_horizontal_ ? (ax >= cfg_.cross_x_split - cfg_.cross_x_hyst)
+                                            : (ax >= cfg_.cross_x_split);
+      sx = cross_horizontal_ ? x : 0.0f;
+    }
+
+    const uint32_t dt = now - avg_ms_;
+    if (cfg_.cross_avg_ms == 0 || !avg_valid_ || dt > 500) {
+      avg_x_ = sx;
+      avg_y_ = sy;
+    } else if (dt > 0) {
+      const float a = 1.0f - expf(-static_cast<float>(dt) / static_cast<float>(cfg_.cross_avg_ms));
+      avg_x_ += a * (sx - avg_x_);
+      avg_y_ += a * (sy - avg_y_);
+    }
+    avg_ms_ = now;
+    avg_valid_ = true;
+
+    //avg_y_ = (avg_y_ < 0) ? (-1 * avg_y_ * avg_y_) : avg_y_ * avg_y_;
+    //avg_x_ = (avg_x_ < 0) ? (-1 * avg_x_ * avg_x_) : avg_x_ * avg_x_;
+      
+    const float y_fire = 0.5f * cfg_.cross_y_split;
+    if (cross_vertical_ && fabsf(avg_y_) >= y_fire) {
+      if (avg_y_ > 0.0f) up = true; else down = true;
+      x = 0.0f;
+      y = 0.0f;
+      return;
+    }
+    y = 0.0f;
+    x = (fabsf(avg_x_) >= kSteerDeadzone) ? avg_x_ : 0.0f;
+  }
+
+  // 1D horizontal steering vector (droop handled upstream by snapCross()):
+  //   - Requires |x| >= kSteerDeadzone (0.20) so centred/vertical pushes never fire chest motors.
+  //   - Maps |x| in [kSteerDeadzone..1.0] linearly to amount in (0..1], with s = +-amount.
+  bool computeSteer(float x, float& s, float& amount) const {
     if (x < -1.0f) x = -1.0f;
     if (x > 1.0f) x = 1.0f;
-    if (y < -1.0f) y = -1.0f;
-    if (y > 1.0f) y = 1.0f;
-    if (fabsf(x) < kSteerDeadzone) return false;
-
-    const float yd = (cfg_.steer_pos_y_deadband >= 0.0f && cfg_.steer_pos_y_deadband < 0.95f)
-                         ? cfg_.steer_pos_y_deadband
-                         : 0.0f;
-    const float y_pos = (y > yd) ? ((y - yd) / (1.0f - yd)) : 0.0f;
-
-    float rad = sqrtf(x * x + y_pos * y_pos);
-    if (rad > 1.0f) rad = 1.0f;
-    float r_mag = (rad - kSteerDeadzone) / (1.0f - kSteerDeadzone);
-    if (r_mag < 0.0f) r_mag = 0.0f;
-    if (r_mag > 1.0f) r_mag = 1.0f;
-
-    const float angle_frac = atan2f(x, y_pos) / kHalfPi;  // [-1..+1], +-1 whenever y_pos == 0
-    s = r_mag * angle_frac;
-    if (s < -1.0f) s = -1.0f;
-    if (s > 1.0f) s = 1.0f;
-    amount = fabsf(s);
-    u = 0.5f * (1.0f + s);  // 0=hard left, 0.5=center, 1=hard right
-    return amount > 0.0f;
+    const float ax = fabsf(x);
+    if (ax < kSteerDeadzone) return false;
+    amount = (ax - kSteerDeadzone) / (1.0f - kSteerDeadzone);
+    if (amount <= 0.0f) return false;
+    if (amount > 1.0f) amount = 1.0f;
+    s = (x < 0.0f) ? -amount : amount;
+    return true;
   }
 
-  // HaptiX Cutaneous Rabbit:
-  //   fast_soft=false (Step 1 = 1 RABBIT):  40 ms taps, 80 ms SOA, d14-d15
-  //   fast_soft=true  (Step 1 = 6 RABBIT2): 25 ms taps, 10 ms gap (35 ms SOA), d11-d13 (tuned for cross-chest merging)
-  const char* applyRabbitHop(uint8_t duty[ski_cfg::kMotorCount], float x, float y, uint32_t now_ms,
-                             bool fast_soft) {
-    float s = 0.0f, u = 0.5f, amount = 0.0f;
-    if (!computeSteer(x, y, s, u, amount)) {
+  // Paper 1 — HaptiX Cutaneous Rabbit (Pascher et al., CHI EA 2023, arXiv:2303.16805 — Option A):
+  //   - variant2=false (Step 1 = 1 RABBIT):  40 ms ON / 40 ms gap (80 ms SOA), uniform full d15 (100%):
+  //     partial 1+1 / 2+2 cross-chest hop, full rail pure target-side 3-tap burst.
+  //   - variant2=true  (Step 1 = 6 RABBIT2, Fast Rabbit Hop): 25 ms ON / 10 ms gap (35 ms SOA):
+  //     opposite side fires at most 1 short lead tap that FADES DOWN (35% d11 -> 16% d8 -> 0%) as you
+  //     push further toward the target side, while target side grows stronger, denser, and faster
+  //     (1 tap -> 2 rapid taps [1+2] -> 3 rapid target-only taps, with pause shrinking 160 -> 80 ms).
+  const char* applyRabbitHop(uint8_t duty[ski_cfg::kMotorCount], float x, uint32_t now_ms,
+                             bool variant2) {
+    float s = 0.0f, amount = 0.0f;
+    if (!computeSteer(x, s, amount)) {
       resetPattern();
       return nullptr;
     }
 
-    const uint32_t tap_on_ms = fast_soft ? cfg_.rabbit2_tap_on_ms : cfg_.rabbit_tap_on_ms;
-    const uint32_t gap_ms = fast_soft ? cfg_.rabbit2_gap_ms : cfg_.rabbit_gap_ms;
-    const uint32_t pause_min = fast_soft ? cfg_.rabbit2_pause_min_ms : cfg_.rabbit_pause_min_ms;
-    const uint32_t pause_max = fast_soft ? cfg_.rabbit2_pause_max_ms : cfg_.rabbit_pause_max_ms;
-    const uint8_t d_low = fast_soft ? cfg_.rabbit2_duty_low : ski_cfg::kDutyRabbitLow;
-    const uint8_t d_high = fast_soft ? cfg_.rabbit2_duty_high : ski_cfg::kDutyStrong;
-    const uint8_t tap_duty = (amount >= 0.42f) ? d_high : d_low;
+    const uint32_t tap_on_ms = variant2 ? cfg_.rabbit2_tap_on_ms : cfg_.rabbit_tap_on_ms;
+    const uint32_t gap_ms = variant2 ? cfg_.rabbit2_gap_ms : cfg_.rabbit_gap_ms;
+    const uint32_t step_ms = (tap_on_ms + gap_ms > 0) ? (tap_on_ms + gap_ms) : 1;
+    const uint32_t p2_min = cfg_.rabbit2_pause_min_ms;
+    const uint32_t p2_max = (cfg_.rabbit2_pause_max_ms >= p2_min) ? cfg_.rabbit2_pause_max_ms : p2_min;
+    const uint32_t want_pause =
+        variant2 ? static_cast<uint32_t>(
+                       lroundf(static_cast<float>(p2_max) - static_cast<float>(p2_max - p2_min) * amount))
+                 : cfg_.rabbit_pause_ms;
 
-    const uint32_t step_ms = tap_on_ms + gap_ms;
-    const uint32_t pause_ms = static_cast<uint32_t>(lroundf(
-        static_cast<float>(pause_max) - static_cast<float>(pause_max - pause_min) * amount));
+    const bool going_left = (s < 0.0f);
+    const uint8_t target_m = going_left ? ski_cfg::kChestLeft : ski_cfg::kChestRight;
+    const uint8_t start_m = going_left ? ski_cfg::kChestRight : ski_cfg::kChestLeft;
+    const float single_thresh =
+        (cfg_.rabbit_single_side_amount > 0.2f && cfg_.rabbit_single_side_amount <= 1.0f)
+            ? cfg_.rabbit_single_side_amount
+            : 0.85f;
 
-    // Target encoding: 0=left, 1=right
-    uint8_t seq[3] = {0, 0, 0};
-    constexpr uint8_t seq_len = 3;
-    uint8_t dir_key = 0;
-    const char* label = nullptr;
+    if (amount >= single_thresh) {
+      // Option A hard rail: pure 3-tap burst on target chest motor ONLY (zero opposite-side buzz).
+      constexpr uint32_t kSharpTaps = 3;
+      const uint8_t dir_key = variant2 ? (going_left ? 63 : 64) : (going_left ? 13 : 14);
+      const uint32_t cycle_ms = kSharpTaps * step_ms + want_pause;
+      const uint32_t elapsed = advancePattern(now_ms, dir_key, cycle_ms);
+      rabbit_latched_n_ = 0;
 
-    if (s < 0.0f) {
-      dir_key = 1;  // left
-      if (u < 0.17f) {
-        seq[0] = 0; seq[1] = 0; seq[2] = 0; label = "SHARP L";
-      } else if (u < 0.34f) {
-        seq[0] = 1; seq[1] = 0; seq[2] = 0; label = "LEFT";
-      } else {
-        seq[0] = 1; seq[1] = 1; seq[2] = 0; label = "GENTLE L";
+      const uint32_t step_idx = elapsed / step_ms;
+      const uint32_t step_offset = elapsed % step_ms;
+      if (step_idx < kSharpTaps && step_offset < tap_on_ms) {
+        uint8_t tap_d = cfg_.rabbit_duty;
+        if (variant2) {
+          const float frac = static_cast<float>(step_idx) / static_cast<float>(kSharpTaps - 1);
+          const float d_lo = static_cast<float>(cfg_.rabbit2_duty_low);
+          const float d_hi = static_cast<float>(cfg_.rabbit2_duty_high);
+          const long d = lroundf(d_lo + (d_hi - d_lo) * frac);
+          tap_d = (d <= 0) ? 0 : ((d >= 15) ? 15 : static_cast<uint8_t>(d));
+        }
+        duty[target_m] = tap_d;
       }
+      return going_left ? "SHARP L" : "SHARP R";
+    }
+
+    // Partial deflection:
+    //   - RABBIT  (variant2=false): 1+1 (gentle) or 2+2 (medium) cross-chest hop, uniform d15.
+    //   - RABBIT2 (variant2=true):  1+1 (gentle) or 1+2 (medium) asymmetric hop — opposite side fires
+    //     at most 1 tap fading weaker with norm, while target side gets stronger & faster!
+    const float norm = amount / single_thresh;
+    const uint8_t want_n = (norm >= 0.45f) ? 2 : 1;
+    const uint8_t dir_key = variant2 ? (going_left ? 61 : 62) : (going_left ? 11 : 12);
+
+    uint32_t elapsed = 0;
+    if (!pattern_active_ || pattern_dir_ != dir_key || rabbit_latched_n_ == 0) {
+      pattern_active_ = true;
+      pattern_dir_ = dir_key;
+      pattern_start_ms_ = now_ms;
+      rabbit_latched_n_ = want_n;
+      rabbit_latched_pause_ms_ = want_pause;
     } else {
-      dir_key = 2;  // right
-      if (u > 0.83f) {
-        seq[0] = 1; seq[1] = 1; seq[2] = 1; label = "SHARP R";
-      } else if (u > 0.66f) {
-        seq[0] = 0; seq[1] = 1; seq[2] = 1; label = "RIGHT";
+      const uint32_t opp_taps_cur = variant2 ? 1U : rabbit_latched_n_;
+      const uint32_t cur_cycle = (opp_taps_cur + rabbit_latched_n_) * step_ms + rabbit_latched_pause_ms_;
+      const int32_t el = ticksDiff(now_ms, pattern_start_ms_);
+      if (el < 0 || static_cast<uint32_t>(el) >= cur_cycle) {
+        pattern_start_ms_ = now_ms;
+        rabbit_latched_n_ = want_n;
+        rabbit_latched_pause_ms_ = want_pause;
+        elapsed = 0;
       } else {
-        seq[0] = 0; seq[1] = 0; seq[2] = 1; label = "GENTLE R";
+        elapsed = static_cast<uint32_t>(el);
+        if (want_n > rabbit_latched_n_ && (elapsed / step_ms) < (opp_taps_cur + rabbit_latched_n_)) {
+          rabbit_latched_n_ = want_n;
+        }
+        if (want_pause < rabbit_latched_pause_ms_) {
+          rabbit_latched_pause_ms_ = want_pause;
+        }
       }
     }
 
-    const uint32_t cycle_ms = seq_len * step_ms + pause_ms;
-    const uint32_t elapsed = advancePattern(now_ms, dir_key, cycle_ms);
+    const uint8_t n = rabbit_latched_n_;
+    const uint32_t opp_taps = variant2 ? 1U : n;
+    const uint32_t total_taps = opp_taps + n;
     const uint32_t step_idx = elapsed / step_ms;
     const uint32_t step_offset = elapsed % step_ms;
-    if (step_idx < seq_len && step_offset < tap_on_ms) {
-      const uint8_t target = seq[step_idx];
-      if (target == 0) {
-        duty[ski_cfg::kChestLeft] = tap_duty;
-      } else {
-        duty[ski_cfg::kChestRight] = tap_duty;
+    if (step_idx < total_taps && step_offset < tap_on_ms) {
+      const bool is_opp = (step_idx < opp_taps);
+      const uint8_t m = is_opp ? start_m : target_m;
+      uint8_t tap_d = cfg_.rabbit_duty;
+      if (variant2) {
+        if (is_opp) {
+          // Opposite chest fades weaker as you push further toward the target side (35% -> 16%)
+          const float opp_hi = cfg_.rabbit2_opp_amp_max;
+          const float opp_lo = (cfg_.rabbit2_opp_amp_min <= opp_hi) ? cfg_.rabbit2_opp_amp_min : opp_hi;
+          const float opp_amp = opp_hi - (opp_hi - opp_lo) * norm;
+          tap_d = ski_cfg::pctToDuty(opp_amp);
+        } else if (n == 1) {
+          // Slight deflection landing tap: 77% (d14) -> 100% (d15)
+          const float sub = (norm < 0.45f) ? (norm / 0.45f) : 1.0f;
+          tap_d = ski_cfg::pctToDuty(0.77f + 0.23f * sub);
+        } else {
+          // Medium deflection (1+2): 2 rapid strong target taps ramping d14 (77%) -> d15 (100%)
+          const uint32_t tgt_idx = step_idx - opp_taps;
+          tap_d = (tgt_idx == 0) ? ski_cfg::kDutyRabbitLow : cfg_.rabbit2_duty_high;
+        }
       }
+      duty[m] = tap_d;
     }
-    return label;
+
+    if (going_left) {
+      return (n == 2) ? "LEFT" : "GENTLE L";
+    }
+    return (n == 2) ? "RIGHT" : "GENTLE R";
   }
 
-  // HaptiX Apparent Vibrotactile Motion Swipe (overlapping L->R / R->L; softer & slower for "a little")
-  const char* applyMotionSwipe(uint8_t duty[ski_cfg::kMotorCount], float x, float y, uint32_t now_ms) {
-    float s = 0.0f, u = 0.5f, amount = 0.0f;
-    if (!computeSteer(x, y, s, u, amount)) {
+  // Paper 2 — Tactile Brush Apparent Motion (Israr & Poupyrev, CHI 2011 — Option A):
+  //   - Partial pushes (amount < swipe_single_side_amount): cross-chest Tactile Brush swipe
+  //     (opposite -> target) with equal pulse duration d in [swipe_dur_min_ms..swipe_dur_max_ms],
+  //     SOA(d) = round(0.32 * d + 47.3 ms), quarter-sine envelopes peaking at d15, and energy overlap.
+  //   - Hard rail pushes (amount >= swipe_single_side_amount): pure target-side Tactile Brush swell
+  //     pulse (zero opposite-side buzz) at top stroke cadence (d_min + SOA(d_min) = 120 ms + rest_min).
+  const char* applyMotionSwipe(uint8_t duty[ski_cfg::kMotorCount], float x, uint32_t now_ms) {
+    float s = 0.0f, amount = 0.0f;
+    if (!computeSteer(x, s, amount)) {
       resetPattern();
       return nullptr;
     }
 
-    const uint32_t rest_ms = static_cast<uint32_t>(lroundf(
-        static_cast<float>(cfg_.swipe_rest_max_ms) -
-        static_cast<float>(cfg_.swipe_rest_max_ms - cfg_.swipe_rest_min_ms) * amount));
+    const uint32_t d_min = (cfg_.swipe_dur_min_ms >= 20) ? cfg_.swipe_dur_min_ms : 20;
+    const uint32_t d_max = (cfg_.swipe_dur_max_ms >= d_min) ? cfg_.swipe_dur_max_ms : d_min;
+    const float single_thresh =
+        (cfg_.swipe_single_side_amount > 0.2f && cfg_.swipe_single_side_amount <= 1.0f)
+            ? cfg_.swipe_single_side_amount
+            : 0.85f;
 
     const bool going_right = (s > 0.0f);
-    const uint8_t dir_key = going_right ? 2 : 1;
     const uint8_t first_m = going_right ? ski_cfg::kChestLeft : ski_cfg::kChestRight;
     const uint8_t last_m = going_right ? ski_cfg::kChestRight : ski_cfg::kChestLeft;
-    const uint8_t lead_d = (amount >= 0.50f) ? cfg_.swipe_lead_duty : ski_cfg::kDutyWeak;
-    const uint8_t land_d = (amount >= 0.50f) ? cfg_.swipe_land_duty : cfg_.swipe_straight_duty;
-    const uint32_t t2_end = cfg_.swipe_soa_ms + cfg_.swipe_land_ms;
-    const uint32_t cycle_ms = t2_end + rest_ms;
-    const uint32_t elapsed = advancePattern(now_ms, dir_key, cycle_ms);
 
-    if (elapsed < cfg_.swipe_lead_ms) duty[first_m] = lead_d;
-    if (elapsed >= cfg_.swipe_soa_ms && elapsed < t2_end) duty[last_m] = land_d;
+    if (amount >= single_thresh) {
+      // Option A hard rail: pure target-side Tactile Brush swell pulse ONLY (zero opposite-side buzz).
+      const uint8_t dir_key = going_right ? 24 : 23;
+      const uint32_t stroke_ms = d_min + ski_cfg::tactileBrushSoaMs(d_min);
+      const uint32_t cycle_ms = stroke_ms + cfg_.swipe_rest_min_ms;
+      const uint32_t elapsed = advancePattern(now_ms, dir_key, cycle_ms);
+      swipe_latched_dur_ms_ = 0;
 
-    if (going_right) return (amount >= kSharpThreshold) ? "SHARP R" : "SWIPE R";
-    return (amount >= kSharpThreshold) ? "SHARP L" : "SWIPE L";
+      const float a_target = swipeEnvelope(elapsed, stroke_ms, cfg_.swipe_ramp_frac);
+      duty[last_m] = ski_cfg::pctToDuty(a_target);
+      return going_right ? "SHARP R" : "SHARP L";
+    }
+
+    // Partial deflection: cross-chest swipe velocity-scaled across [0..single_thresh).
+    const float norm = amount / single_thresh;
+    const uint32_t want_dur = static_cast<uint32_t>(
+        lroundf(static_cast<float>(d_max) - static_cast<float>(d_max - d_min) * norm));
+    const uint32_t want_rest = static_cast<uint32_t>(lroundf(
+        static_cast<float>(cfg_.swipe_rest_max_ms) -
+        static_cast<float>(cfg_.swipe_rest_max_ms - cfg_.swipe_rest_min_ms) * norm));
+
+    const uint8_t dir_key = going_right ? 22 : 21;
+
+    uint32_t elapsed = 0;
+    if (!pattern_active_ || pattern_dir_ != dir_key || swipe_latched_dur_ms_ == 0) {
+      pattern_active_ = true;
+      pattern_dir_ = dir_key;
+      pattern_start_ms_ = now_ms;
+      swipe_latched_dur_ms_ = want_dur;
+      swipe_latched_rest_ms_ = want_rest;
+    } else {
+      const uint32_t cur_soa = ski_cfg::tactileBrushSoaMs(swipe_latched_dur_ms_);
+      const uint32_t cur_cycle = cur_soa + swipe_latched_dur_ms_ + swipe_latched_rest_ms_;
+      const int32_t el = ticksDiff(now_ms, pattern_start_ms_);
+      if (el < 0 || static_cast<uint32_t>(el) >= cur_cycle) {
+        pattern_start_ms_ = now_ms;
+        swipe_latched_dur_ms_ = want_dur;
+        swipe_latched_rest_ms_ = want_rest;
+        elapsed = 0;
+      } else {
+        elapsed = static_cast<uint32_t>(el);
+        // Allow upward speed ratchet during the first 20 ms as the thumb finishes pushing outward.
+        if (elapsed <= 20 && want_dur < swipe_latched_dur_ms_) {
+          swipe_latched_dur_ms_ = want_dur;
+          swipe_latched_rest_ms_ = want_rest;
+        }
+      }
+    }
+
+    const uint32_t dur_ms = swipe_latched_dur_ms_;
+    const uint32_t soa_ms = ski_cfg::tactileBrushSoaMs(dur_ms);
+
+    float a1 = swipeEnvelope(elapsed, dur_ms, cfg_.swipe_ramp_frac);
+    float a2 = (elapsed >= soa_ms)
+                   ? swipeEnvelope(elapsed - soa_ms, dur_ms, cfg_.swipe_ramp_frac)
+                   : 0.0f;
+    const float energy = sqrtf(a1 * a1 + a2 * a2);
+    if (energy > 1.0f) {
+      a1 /= energy;
+      a2 /= energy;
+    }
+    duty[first_m] = ski_cfg::pctToDuty(a1);
+    duty[last_m] = ski_cfg::pctToDuty(a2);
+
+    return going_right ? "SWIPE R" : "SWIPE L";
   }
 
-  // Phantom Tactile Sensation / Funneling (Seiler et al., EuroHaptics 2020):
-  // Simultaneous chest_left + chest_right power-law balance mapped into [steer_min_duty..steer_max_duty],
-  // gated into countable ~2.6 Hz pulses while held.
-  const char* applyPhantomPan(uint8_t duty[ski_cfg::kMotorCount], float x, float y, uint32_t now_ms) {
-    float s = 0.0f, u = 0.5f, amount = 0.0f;
-    if (!computeSteer(x, y, s, u, amount)) {
+  // Paper 3 — Phantom Tactile Sensation (Seiler et al., EuroHaptics 2020 — Option 3C):
+  //   Continuous steady constant-energy power law A_L = A_v * sqrt(1 - beta), A_R = A_v * sqrt(beta)
+  //   mapped via true physical amplitude (pctToDuty) across all 16 steps up to d15 (100%).
+  const char* applyPhantomPan(uint8_t duty[ski_cfg::kMotorCount], float x, uint32_t now_ms) {
+    float s = 0.0f, amount = 0.0f;
+    if (!computeSteer(x, s, amount)) {
       resetPattern();
       return nullptr;
     }
 
-    const uint8_t dir_key = (s < 0.0f) ? 41 : 42;
-    const uint32_t elapsed = advancePattern(now_ms, dir_key, cfg_.steer_hold_pulse_period_ms);
-    if (pulseOn(elapsed, cfg_.steer_hold_pulse_on_ms, cfg_.steer_hold_pulse_period_ms)) {
-      const float duty_min = static_cast<float>(cfg_.steer_min_duty);
-      const float duty_max = static_cast<float>(cfg_.steer_max_duty);
-      const float w_l = sqrtf((1.0f - u) > 0.0f ? (1.0f - u) : 0.0f);
-      const float w_r = sqrtf(u > 0.0f ? u : 0.0f);
-      duty[ski_cfg::kChestLeft] = phantomDuty(w_l, duty_min, duty_max);
-      duty[ski_cfg::kChestRight] = phantomDuty(w_r, duty_min, duty_max);
+    float max_b = cfg_.spatial_center_max_beta;
+    if (max_b < 0.05f) max_b = 0.05f;
+    if (max_b > 0.49f) max_b = 0.49f;
+    const float edge_dist = max_b * (1.0f - amount);
+    const float beta = (s < 0.0f) ? edge_dist : (1.0f - edge_dist);
+
+    float min_int = cfg_.phantom_min_intensity;
+    if (min_int < 0.27f) min_int = 0.27f;
+    if (min_int > 1.0f) min_int = 1.0f;
+    float a_v = min_int + (1.0f - min_int) * amount;
+
+    if (cfg_.phantom_breathing && cfg_.phantom_breath_period_ms >= 100) {
+      const uint8_t dir_key = (s < 0.0f) ? 41 : 42;
+      const uint32_t el = advancePattern(now_ms, dir_key, cfg_.phantom_breath_period_ms);
+      const float phase = 2.0f * kPi * static_cast<float>(el) /
+                          static_cast<float>(cfg_.phantom_breath_period_ms);
+      float min_s = cfg_.phantom_breath_min_scale;
+      if (min_s < 0.0f) min_s = 0.0f;
+      if (min_s > 1.0f) min_s = 1.0f;
+      a_v *= min_s + (1.0f - min_s) * 0.5f * (1.0f + cosf(phase));
+    } else {
+      resetPattern();
     }
+
+    const float a_l = a_v * sqrtf((1.0f - beta) > 0.0f ? (1.0f - beta) : 0.0f);
+    const float a_r = a_v * sqrtf(beta > 0.0f ? beta : 0.0f);
+    duty[ski_cfg::kChestLeft] = ski_cfg::pctToDuty(a_l);
+    duty[ski_cfg::kChestRight] = ski_cfg::pctToDuty(a_r);
 
     if (s < 0.0f) return (amount >= kSharpThreshold) ? "SHARP L" : "PAN L";
     return (amount >= kSharpThreshold) ? "SHARP R" : "PAN R";
   }
 
-  // Dynamic Between-Tactor Display (Eguchi et al., EuroHaptics 2022):
-  // Hard L/R extremes (including any -y thumb droop): pulsed steer_max_duty (d13) on single chest motor.
-  // Between-tactor angles (+y upper rim or partial |x|): ~1.67 Hz (600 ms) trapezoidal perturbation
-  // with 60 ms power-law crossfade ramps, dwelling longer on the target side.
-  const char* applyDynamicPan(uint8_t duty[ski_cfg::kMotorCount], float x, float y, uint32_t now_ms) {
-    float s = 0.0f, u = 0.5f, amount = 0.0f;
-    if (!computeSteer(x, y, s, u, amount)) {
+  // Paper 4 — Dynamic Between-Tactor Display (Eguchi et al., EuroHaptics 2022, arXiv:2207.07120):
+  //   - On-tactor extremes (amount >= dyn_pan_on_tactor_amount): steady single-tactor d15 (100%).
+  //   - Between-tactor angles: 1000 ms (1 Hz) trapezoidal virtual-angle perturbation with 100 ms
+  //     sweeps across the 60-deg tactor span, passed through Eguchi's overlapping exponential
+  //     spatial kernel y(theta) = max(0, 1 - exp(-(60 - |theta - d|) / 15)) across d0..d15.
+  const char* applyDynamicPan(uint8_t duty[ski_cfg::kMotorCount], float x, uint32_t now_ms) {
+    float s = 0.0f, amount = 0.0f;
+    if (!computeSteer(x, s, amount)) {
       resetPattern();
       return nullptr;
     }
 
-    const float duty_min = static_cast<float>(cfg_.steer_min_duty);
-    const float duty_max = static_cast<float>(cfg_.steer_max_duty);
+    const bool going_right = (s > 0.0f);
+    const float on_thresh = (cfg_.dyn_pan_on_tactor_amount > 0.1f && cfg_.dyn_pan_on_tactor_amount <= 1.0f)
+                                ? cfg_.dyn_pan_on_tactor_amount
+                                : 0.92f;
 
-    if (u <= kPanCutoff) {
-      const uint32_t elapsed = advancePattern(now_ms, 51, cfg_.steer_hold_pulse_period_ms);
-      if (pulseOn(elapsed, cfg_.steer_hold_pulse_on_ms, cfg_.steer_hold_pulse_period_ms)) {
-        duty[ski_cfg::kChestLeft] = cfg_.steer_max_duty;
-      }
-    } else if (u >= 1.0f - kPanCutoff) {
-      const uint32_t elapsed = advancePattern(now_ms, 52, cfg_.steer_hold_pulse_period_ms);
-      if (pulseOn(elapsed, cfg_.steer_hold_pulse_on_ms, cfg_.steer_hold_pulse_period_ms)) {
-        duty[ski_cfg::kChestRight] = cfg_.steer_max_duty;
-      }
+    if (amount >= on_thresh) {
+      resetPattern();
+      duty[going_right ? ski_cfg::kChestRight : ski_cfg::kChestLeft] = ski_cfg::kDutyStrong;
     } else {
+      float max_b = cfg_.spatial_center_max_beta;
+      if (max_b < 0.15f) max_b = 0.15f;
+      if (max_b > 0.49f) max_b = 0.49f;
+      float min_b = cfg_.dyn_pan_min_beta;
+      if (min_b < 0.02f) min_b = 0.02f;
+      if (min_b > max_b) min_b = max_b;
+
+      const float norm = amount / on_thresh;
+      const float near_dist = max_b - (max_b - min_b) * norm;  // fractional distance from target tactor
+
       const uint32_t period_ms = (cfg_.dyn_pan_period_ms >= 200) ? cfg_.dyn_pan_period_ms : 200;
       uint32_t ramp_ms = cfg_.dyn_pan_ramp_ms;
       if (ramp_ms > period_ms / 4) ramp_ms = period_ms / 4;
       if (ramp_ms < 20) ramp_ms = 20;
-      const uint32_t dwell_total = period_ms - 2 * ramp_ms;
-      const uint32_t dwell_a = static_cast<uint32_t>(lroundf((1.0f - u) * static_cast<float>(dwell_total)));
-      const uint32_t dwell_b = dwell_total - dwell_a;
+      const uint32_t dwell_total = period_ms - 2U * ramp_ms;
+      const uint32_t dwell_near =
+          static_cast<uint32_t>(lroundf((1.0f - near_dist) * static_cast<float>(dwell_total)));
+      const uint32_t dwell_far = dwell_total - dwell_near;
 
-      const uint32_t elapsed = advancePattern(now_ms, 50, period_ms);
-      if (elapsed < dwell_a) {
-        duty[ski_cfg::kChestLeft] = cfg_.steer_max_duty;
-        duty[ski_cfg::kChestRight] = 0;
-      } else if (elapsed < dwell_a + ramp_ms) {
-        const float frac = static_cast<float>(elapsed - dwell_a) / static_cast<float>(ramp_ms);
-        duty[ski_cfg::kChestLeft] =
-            phantomDuty(sqrtf((1.0f - frac) > 0.0f ? (1.0f - frac) : 0.0f), duty_min, duty_max);
-        duty[ski_cfg::kChestRight] = phantomDuty(sqrtf(frac > 0.0f ? frac : 0.0f), duty_min, duty_max);
-      } else if (elapsed < dwell_a + ramp_ms + dwell_b) {
-        duty[ski_cfg::kChestLeft] = 0;
-        duty[ski_cfg::kChestRight] = cfg_.steer_max_duty;
+      // Start trapezoid phase on the target (nearer) tactor so onset immediately cues the right side.
+      const uint8_t dir_key = going_right ? 52 : 51;
+      const uint32_t elapsed = advancePattern(now_ms, dir_key, period_ms);
+
+      float u_near_to_far = 0.0f;
+      if (elapsed < dwell_near) {
+        u_near_to_far = 0.0f;
+      } else if (elapsed < dwell_near + ramp_ms) {
+        u_near_to_far = static_cast<float>(elapsed - dwell_near) / static_cast<float>(ramp_ms);
+      } else if (elapsed < dwell_near + ramp_ms + dwell_far) {
+        u_near_to_far = 1.0f;
       } else {
-        const float frac =
-            static_cast<float>(elapsed - (dwell_a + ramp_ms + dwell_b)) / static_cast<float>(ramp_ms);
-        duty[ski_cfg::kChestLeft] = phantomDuty(sqrtf(frac > 0.0f ? frac : 0.0f), duty_min, duty_max);
-        duty[ski_cfg::kChestRight] =
-            phantomDuty(sqrtf((1.0f - frac) > 0.0f ? (1.0f - frac) : 0.0f), duty_min, duty_max);
+        u_near_to_far = 1.0f - static_cast<float>(elapsed - (dwell_near + ramp_ms + dwell_far)) /
+                                   static_cast<float>(ramp_ms);
       }
+
+      const float span = (cfg_.dyn_pan_span_deg > 1.0f) ? cfg_.dyn_pan_span_deg : 60.0f;
+      const float decay = (cfg_.dyn_pan_decay_deg > 0.1f) ? cfg_.dyn_pan_decay_deg : 15.0f;
+      const float theta = going_right ? (span * (1.0f - u_near_to_far)) : (span * u_near_to_far);
+
+      const float y_l = (theta >= span) ? 0.0f : (1.0f - expf(-(span - theta) / decay));
+      const float y_r = (theta <= 0.0f) ? 0.0f : (1.0f - expf(-theta / decay));
+      duty[ski_cfg::kChestLeft] = ski_cfg::pctToDuty(y_l > 0.0f ? y_l : 0.0f);
+      duty[ski_cfg::kChestRight] = ski_cfg::pctToDuty(y_r > 0.0f ? y_r : 0.0f);
     }
 
-    if (s < 0.0f) return (amount >= kSharpThreshold) ? "SHARP L" : "DYN L";
+    if (!going_right) return (amount >= kSharpThreshold) ? "SHARP L" : "DYN L";
     return (amount >= kSharpThreshold) ? "SHARP R" : "DYN R";
   }
 
-  // Speed Mode 3: 1-motor left-arm fast intensity ramp (d0->d15 Faster, d15->d0 Slower)
+  // Step 1 = 7 (1-SIDE, Single-Side Chest Pulse):
+  //   Pulses ONLY the target chest motor (zero opposite-motor vibration at any deflection), scaling
+  //   BOTH pulse frequency (single_pulse_freq_min_hz -> single_pulse_freq_max_hz) and physical
+  //   amplitude (single_pulse_amp_min -> single_pulse_amp_max via pctToDuty) linearly with amount.
+  const char* applySingleSidePulse(uint8_t duty[ski_cfg::kMotorCount], float x, uint32_t now_ms) {
+    float s = 0.0f, amount = 0.0f;
+    if (!computeSteer(x, s, amount)) {
+      resetPattern();
+      return nullptr;
+    }
+
+    const bool going_right = (s > 0.0f);
+    const uint8_t target_m = going_right ? ski_cfg::kChestRight : ski_cfg::kChestLeft;
+    const uint8_t dir_key = going_right ? 72 : 71;
+
+    const uint32_t on_ms = (cfg_.single_pulse_on_ms >= 15) ? cfg_.single_pulse_on_ms : 15;
+    const float f_min = (cfg_.single_pulse_freq_min_hz > 0.5f) ? cfg_.single_pulse_freq_min_hz : 0.5f;
+    const float f_max = (cfg_.single_pulse_freq_max_hz >= f_min) ? cfg_.single_pulse_freq_max_hz : f_min;
+    const float freq_hz = f_min + (f_max - f_min) * amount;
+    uint32_t period_ms = static_cast<uint32_t>(lroundf(1000.0f / freq_hz));
+    if (period_ms < on_ms + 15) period_ms = on_ms + 15;
+
+    float a_min = cfg_.single_pulse_amp_min;
+    if (a_min < 0.05f) a_min = 0.05f;
+    if (a_min > 1.0f) a_min = 1.0f;
+    float a_max = (cfg_.single_pulse_amp_max >= a_min) ? cfg_.single_pulse_amp_max : a_min;
+    if (a_max > 1.0f) a_max = 1.0f;
+    const float amp = a_min + (a_max - a_min) * amount;
+    const uint8_t pulse_d = ski_cfg::pctToDuty(amp);
+
+    const uint32_t elapsed = advancePattern(now_ms, dir_key, period_ms);
+    if (elapsed < on_ms) {
+      duty[target_m] = pulse_d;
+    }
+
+    if (going_right) return (amount >= kSharpThreshold) ? "SHARP R" : "PULSE R";
+    return (amount >= kSharpThreshold) ? "SHARP L" : "PULSE L";
+  }
+
+  // Spatial motor assignment for ALL left-arm speed modes:
+  //   - Faster -> lower arm / wrist ONLY (kLeftArm2, falling back to kLeftArm in 4-motor bench mode)
+  //   - Slower -> upper arm / elbow ONLY (kLeftArm)
+  uint8_t speedTargetMotor(bool faster) const {
+    return (faster && cfg_.has_left_arm_2) ? ski_cfg::kLeftArm2 : ski_cfg::kLeftArm;
+  }
+
+  // Speed Mode 3: SPLIT RAMP — fast intensity ramp (d0->d15 on lower arm Faster, d15->d0 on upper arm Slower)
   SeqTiming applyArmSpeedRamp(uint8_t duty[ski_cfg::kMotorCount], bool faster, uint32_t now_ms) {
     const uint8_t dir_key = faster ? 31 : 32;
     const uint32_t step_ms = (cfg_.speed_ramp_step_ms > 0) ? cfg_.speed_ramp_step_ms : 1;
@@ -1283,37 +1605,38 @@ class PlanEngine {
     const uint32_t cycle_ms = ramp_ms + cfg_.speed_ramp_rest_ms;
     const uint32_t elapsed = advanceArmPattern(now_ms, dir_key, cycle_ms);
 
+    duty[ski_cfg::kLeftArm] = 0;
     duty[ski_cfg::kLeftArm2] = 0;
+    const uint8_t target_m = speedTargetMotor(faster);
     if (elapsed < ramp_ms) {
       const uint8_t idx = static_cast<uint8_t>(elapsed / step_ms);
-      duty[ski_cfg::kLeftArm] = faster ? idx : static_cast<uint8_t>(15 - idx);
-    } else {
-      duty[ski_cfg::kLeftArm] = 0;
+      duty[target_m] = faster ? idx : static_cast<uint8_t>(15 - idx);
     }
     return {elapsed < ramp_ms, arm_pattern_start_ms_ + ramp_ms, ramp_ms, cycle_ms};
   }
 
-  // Speed Mode 2: 2-motor left-arm elbow<->wrist overlapping swipe (falls back to ramp if 4-motor)
-  SeqTiming applyArmSpeedSwipe(uint8_t duty[ski_cfg::kMotorCount], bool faster, uint32_t now_ms) {
+  // Speed Mode 2: 2-MTR SPLIT — pure d15 positional pulses (lower arm Faster ONLY, upper arm Slower ONLY;
+  // falls back to single-motor RAMP if has_left_arm_2 is false).
+  SeqTiming applyArmSpeedSplit(uint8_t duty[ski_cfg::kMotorCount], bool faster, uint32_t now_ms) {
     if (!cfg_.has_left_arm_2) return applyArmSpeedRamp(duty, faster, now_ms);
     const uint8_t dir_key = faster ? 21 : 22;
-    const uint32_t t2_end = cfg_.swipe_soa_ms + cfg_.swipe_land_ms;
-    const uint32_t cycle_ms = t2_end + 140;
+    const uint32_t on_ms = faster ? cfg_.arm_split_fast_on_ms : cfg_.arm_split_slow_on_ms;
+    const uint32_t cycle_ms = on_ms + cfg_.arm_split_rest_ms;
     const uint32_t elapsed = advanceArmPattern(now_ms, dir_key, cycle_ms);
 
-    const uint8_t first_m = faster ? ski_cfg::kLeftArm : ski_cfg::kLeftArm2;
-    const uint8_t last_m = faster ? ski_cfg::kLeftArm2 : ski_cfg::kLeftArm;
-    const uint8_t first_d = faster ? ski_cfg::kDutySwipeSoft : ski_cfg::kDutyStrong;
-    const uint8_t last_d = faster ? ski_cfg::kDutyStrong : ski_cfg::kDutySwipeSoft;
-
-    if (elapsed < cfg_.swipe_lead_ms) duty[first_m] = first_d;
-    if (elapsed >= cfg_.swipe_soa_ms && elapsed < t2_end) duty[last_m] = last_d;
-    return {elapsed < t2_end, arm_pattern_start_ms_ + t2_end, t2_end, cycle_ms};
+    duty[ski_cfg::kLeftArm] = 0;
+    duty[ski_cfg::kLeftArm2] = 0;
+    const uint8_t target_m = faster ? ski_cfg::kLeftArm2 : ski_cfg::kLeftArm;
+    if (elapsed < on_ms) {
+      duty[target_m] = ski_cfg::kDutyStrong;
+    }
+    return {elapsed < on_ms, arm_pattern_start_ms_ + on_ms, on_ms, cycle_ms};
   }
 
-  // Speed Mode 4: 1-motor left-arm parking-sensor pulse rate (Accelerando Faster / Ritardando Slower)
-  //   Faster: 5 crisp 50 ms taps at d15 with shrinking OFF gaps {180, 125, 80, 45} ms (4 Hz -> 10.5 Hz)
-  //   Slower: 5 crisp 50 ms taps at d15 with widening OFF gaps  {45, 80, 125, 180} ms (10.5 Hz -> 4 Hz)
+  // Speed Mode 4: SPLIT PULSE — parking-sensor pulse rate (Accelerando on lower arm Faster /
+  //               Ritardando on upper arm Slower)
+  //   Faster (kLeftArm2): 5 crisp 50 ms taps at d15 with shrinking OFF gaps {180, 125, 80, 45} ms
+  //   Slower (kLeftArm):  5 crisp 50 ms taps at d15 with widening OFF gaps  {45, 80, 125, 180} ms
   SeqTiming applyArmSpeedPulse(uint8_t duty[ski_cfg::kMotorCount], bool faster, uint32_t now_ms) {
     const uint8_t dir_key = faster ? 41 : 42;
     const uint32_t tap_ms = cfg_.speed_pulse_tap_ms;
@@ -1322,6 +1645,7 @@ class PlanEngine {
     const uint32_t cycle_ms = phrase_ms + cfg_.speed_pulse_rest_ms;
     const uint32_t elapsed = advanceArmPattern(now_ms, dir_key, cycle_ms);
 
+    duty[ski_cfg::kLeftArm] = 0;
     duty[ski_cfg::kLeftArm2] = 0;
     bool on = false;
     if (elapsed < phrase_ms) {
@@ -1338,7 +1662,8 @@ class PlanEngine {
         }
       }
     }
-    duty[ski_cfg::kLeftArm] = on ? ski_cfg::kDutyStrong : 0;
+    const uint8_t target_m = speedTargetMotor(faster);
+    duty[target_m] = on ? ski_cfg::kDutyStrong : 0;
     return {elapsed < phrase_ms, arm_pattern_start_ms_ + phrase_ms, phrase_ms, cycle_ms};
   }
 
@@ -1359,6 +1684,11 @@ class PlanEngine {
 
   EngineConfig cfg_;
   uint8_t steer_mode_ = 1;
+  bool cross_vertical_ = false;    // cross-snap hysteresis state (speed push)
+  bool cross_horizontal_ = false;  // cross-snap hysteresis state (x beyond the x split)
+  float avg_x_ = 0.0f, avg_y_ = 0.0f;  // cross-snap running average of the stick
+  uint32_t avg_ms_ = 0;
+  bool avg_valid_ = false;
   uint8_t stop_button_ = 1;
   uint8_t estop_mode_ = 1;
   uint8_t speed_mode_ = 1;
@@ -1424,6 +1754,10 @@ class PlanEngine {
   bool pattern_active_ = false;
   uint32_t pattern_start_ms_ = 0;
   uint8_t pattern_dir_ = 0;
+  uint8_t rabbit_latched_n_ = 0;
+  uint32_t rabbit_latched_pause_ms_ = 0;
+  uint32_t swipe_latched_dur_ms_ = 0;
+  uint32_t swipe_latched_rest_ms_ = 0;
 
   bool arm_pattern_active_ = false;
   uint32_t arm_pattern_start_ms_ = 0;

@@ -120,10 +120,29 @@ void unitCommand(uint8_t slot, uint8_t duty, uint8_t freq) {
   const MotorAddr& m = kMotorMap[slot];
   if (!m.present || m.chain >= 4) return;
   sendChainCmd(m.chain, m.addr, duty, freq);
-#if !SKI_WIRING_4MOTOR_PER_CHAIN
-  // Mirror right_arm onto otherwise-unused CHAIN#4 (D3 / GPIO 4) so either CHAIN#3 or CHAIN#4 drives it.
-  if (slot == kRightArm) sendChainCmd(3, m.addr, duty, freq);
-#endif
+  // Optional right_arm mirror onto a second port (kRightArmMirrorChain, off by default), only while
+  // nothing is mapped there so a spare motor is never hijacked.
+  if (slot == kRightArm && kRightArmMirrorChain >= 0 &&
+      !positionAssigned(static_cast<uint8_t>(kRightArmMirrorChain), m.addr)) {
+    sendChainCmd(static_cast<uint8_t>(kRightArmMirrorChain), m.addr, duty, freq);
+  }
+}
+
+// Power-on self-check drives physical positions directly (chain = pos / 2, addr = pos % 2), including
+// spares that no logical slot uses. sweepWant is set by computeOutputs; applySweep turns the previous
+// position off and the new one on (re-sending on refresh so setMotors' zeros cannot cut a step short).
+int8_t sweepWant = -1;
+int8_t sweepActive = -1;
+
+void applySweep(bool refresh) {
+  if (sweepActive >= 0 && sweepActive != sweepWant) {
+    sendChainCmd(sweepActive / kAddrsPerChain, sweepActive % kAddrsPerChain, 0, activeFreq);
+    sweepActive = -1;
+  }
+  if (sweepWant >= 0 && (sweepWant != sweepActive || refresh)) {
+    sendChainCmd(sweepWant / kAddrsPerChain, sweepWant % kAddrsPerChain, kDutyMedium, activeFreq);
+    sweepActive = sweepWant;
+  }
 }
 
 void setMotors(const uint8_t want[kMotorCount], uint8_t freq, bool refresh = false) {
@@ -141,24 +160,6 @@ bool anyDutyNonZero(const uint8_t d[kMotorCount]) {
     if (kMotorMap[i].present && d[i] > 0) return true;
   }
   return false;
-}
-
-uint8_t presentMotorCount() {
-  uint8_t n = 0;
-  for (uint8_t i = 0; i < kMotorCount; ++i) {
-    if (kMotorMap[i].present) n++;
-  }
-  return n;
-}
-
-uint8_t presentSlotAt(uint8_t idx) {
-  uint8_t k = 0;
-  for (uint8_t i = 0; i < kMotorCount; ++i) {
-    if (!kMotorMap[i].present) continue;
-    if (k == idx) return i;
-    k++;
-  }
-  return kMotorCount;
 }
 
 // ---------------------------------------------------------------------
@@ -233,6 +234,7 @@ void exitSleep(bool fromSkierBoot, bool playCue, uint32_t now) {
 
 void computeOutputs(uint32_t now, uint8_t want[kMotorCount]) {
   memset(want, 0, kMotorCount);
+  sweepWant = -1;
 
   // 1. Highest priority: local alarm (link loss or latched E-Stop).
   // Uses the shared brownout-safe alternating 3-motor-max siren (Chest+R <-> L-Arms+R, 2.5 Hz, d15)
@@ -271,11 +273,9 @@ void computeOutputs(uint32_t now, uint8_t want[kMotorCount]) {
       }
       anim = SkierAnim::kNone;
     } else if (anim == SkierAnim::kSweep) {
-      const uint8_t count = presentMotorCount();
-      const uint32_t sweepEnd = static_cast<uint32_t>(count) * kSweepStepMs;
+      const uint32_t sweepEnd = static_cast<uint32_t>(kPhysPositionCount) * kSweepStepMs;
       if (el < sweepEnd) {
-        const uint8_t slot = presentSlotAt(static_cast<uint8_t>(el / kSweepStepMs));
-        if (slot < kMotorCount) want[slot] = kDutyMedium;
+        sweepWant = static_cast<int8_t>(el / kSweepStepMs);  // D0 a0, D0 a1, D1 a0, ... D3 a1
         return;
       }
       if (linkUp) {
@@ -577,7 +577,8 @@ void setup() {
   Serial.printf("Peer: %s\n", radio.hasPeer() ? ski::Link::macToString(radio.peer()).c_str()
                                               : "auto-learning first guide that talks");
 
-  // Power-on self-check sweep across all configured motors
+  // Power-on self-check sweep across all 8 positions (4 ports x 2 addresses): any motor plugged in
+  // anywhere, one or two per port, buzzes in turn.
   startAnim(SkierAnim::kSweep, millis());
 
   // Loop watchdog: a hung loop would leave motors buzzing and silence the link-loss alarm.
@@ -655,6 +656,7 @@ void loop() {
   const bool refresh = (now - lastRefresh >= kRefreshMs);
   if (refresh) lastRefresh = now;
   setMotors(want, activeFreq, refresh);
+  applySweep(refresh);
   updateLed(now);
   radio.setLowPower(sleeping);
   delay(sleeping ? 20 : 2);

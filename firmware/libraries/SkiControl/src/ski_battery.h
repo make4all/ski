@@ -63,4 +63,39 @@ class BatteryMonitor {
   uint32_t last_warn_ms_ = 0;
 };
 
+// Tracks continuous unplugged sleep time so a guide unit left in Sleep Mode overnight powers itself
+// off cleanly instead of draining its internal LiPo to 0%. Resets immediately whenever the unit wakes,
+// while the sleep radio handshake is still pending, or while USB / power-bank VBUS is present.
+class SleepPowerOffTimer {
+ public:
+  explicit SleepPowerOffTimer(uint32_t timeout_ms = 3600000) : timeout_ms_(timeout_ms) {}
+
+  void reset() { tracking_ = false; }
+
+  bool update(uint32_t now_ms, bool unplugged_asleep) {
+    if (timeout_ms_ == 0 || !unplugged_asleep) {
+      tracking_ = false;
+      return false;
+    }
+    if (!tracking_) {
+      tracking_ = true;
+      since_ms_ = now_ms;
+      return false;
+    }
+    return static_cast<int32_t>(now_ms - since_ms_) >= static_cast<int32_t>(timeout_ms_);
+  }
+
+  bool isTracking() const { return tracking_; }
+  uint32_t elapsedMs(uint32_t now_ms) const {
+    if (!tracking_) return 0;
+    const int32_t dt = static_cast<int32_t>(now_ms - since_ms_);
+    return (dt > 0) ? static_cast<uint32_t>(dt) : 0;
+  }
+
+ private:
+  uint32_t timeout_ms_;
+  bool tracking_ = false;
+  uint32_t since_ms_ = 0;
+};
+
 }  // namespace ski_ctl

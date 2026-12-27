@@ -8,16 +8,35 @@ M5.Speaker.playWav() without needing a LittleFS filesystem upload.
 
 import argparse
 import glob
+import io
 import os
 import wave
 
 
 def read_wav_bytes(path):
-    with open(path, "rb") as f:
-        data = f.read()
+    """Read a 16-bit mono PCM WAV and repack into a canonical 44-byte RIFF/WAVEfmt /data buffer.
+
+    M5Unified's Speaker_Class::playWav() requires offset 8..16 to be literally "WAVEfmt "
+    (no leading ffmpeg JUNK chunk or macOS afconvert FLLR padding chunk).
+    """
     with wave.open(path, "rb") as w:
-        assert w.getnchannels() == 1, f"{path}: expected mono"
-        assert w.getsampwidth() == 2, f"{path}: expected 16-bit PCM"
+        assert w.getnchannels() == 1, f"{path}: expected mono, got {w.getnchannels()} channels"
+        assert w.getsampwidth() == 2, f"{path}: expected 16-bit PCM, got sampwidth={w.getsampwidth()}"
+        assert w.getcomptype() == "NONE", f"{path}: expected uncompressed PCM, got {w.getcomptype()}"
+        rate = w.getframerate()
+        frames = w.readframes(w.getnframes())
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as out_w:
+        out_w.setnchannels(1)
+        out_w.setsampwidth(2)
+        out_w.setframerate(rate)
+        out_w.writeframes(frames)
+
+    data = buf.getvalue()
+    assert data[0:4] == b"RIFF" and data[8:16] == b"WAVEfmt " and data[36:40] == b"data", (
+        f"{path}: non-canonical WAV header generated"
+    )
     return data
 
 

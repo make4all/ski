@@ -22,11 +22,11 @@ The previous MicroPython BLE implementation remains untouched in [`../code/`](..
 
 Default 5-motor layout (`SKI_WIRING_4MOTOR_PER_CHAIN = 0` in [`ski_config.h`](libraries/SkiControl/src/ski_config.h)):
 - **CN1 (`D0` / `GPIO 1`, chain 0):** `chest_left` (`addr 0`) → `chest_right` (`addr 1`)
-- **CN2 (`D1` / `GPIO 2`, chain 1):** `left_arm` elbow (`addr 0`) → `left_arm_2` wrist (`addr 1`)
-  - *Slope hotswap to 1 left-arm motor:* unplug `left_arm_2` (`addr 1`, wrist — the tail of CN2) so `left_arm` (`addr 0`) stays connected, and switch Setup Step 4 off `2-MTR SWIPE` to any 1-motor speed mode (`1-MTR HI/LO`, `1-MTR RAMP`, or `1-MTR PULSE`). No reflashing needed (`2-ARM` Left, Stop, E-Stop, Sleep, and Low-Battery all use `left_arm` `addr 0`).
-- **CN3 (`D2` / `GPIO 3`, chain 2) or CN4 (`D3` / `GPIO 4`, chain 3):** `right_arm` (`addr 0`) — mirrored to both ports in 5-motor mode so either port drives the right arm.
+- **CN2 (`D1` / `GPIO 2`, chain 1):** `right_arm` (`addr 0`)
+- **CN3 (`D2` / `GPIO 3`, chain 2):** `left_arm` upper/elbow (`addr 0`, Slower) → `left_arm_2` lower/wrist (`addr 1`, Faster); Non-Emergency Stop buzzes **both** together (`3 × 200 ms` `d15` pulses)
+- **CN4 (`D3` / `GPIO 4`, chain 3):** spare (`addr 0` / `addr 1`); buzzes only in the power-on self-check, which sweeps all 8 port/address positions.
 
-*(Set `SKI_WIRING_4MOTOR_PER_CHAIN = 1` in `ski_config.h` to match Bingjian's 4-motor 1-per-port layout: `D0` left arm, `D1` left chest, `D2` right arm, `D3` right chest. `2-MTR SWIPE` automatically falls back to `1-MTR RAMP`.)*
+*(Set `SKI_WIRING_4MOTOR_PER_CHAIN = 1` in `ski_config.h` to match Bingjian's 4-motor 1-per-port layout: `D0` left arm, `D1` left chest, `D2` right arm, `D3` right chest. `2-MTR SPLIT` and Stop automatically fall back to single-motor `left_arm`.)*
 
 ---
 
@@ -88,27 +88,28 @@ All 29 spoken voice prompts are embedded directly in StickS3 Flash (`guide/voice
   - **Joystick Left / Right:** switch tabs (`Step 1` ↔ `Step 5`, wraps around)
   - **Joystick Up / Down** *(or Front `M5`)*: cycle options
     1. **Step 1 — Steering:**
-       - **`RABBIT`** (*"Rabbit hop"*): original 3-tap HaptiX cutaneous rabbit hop across chest (`40 ms` taps, `80 ms` SOA, `d14–15`)
-       - **`SWIPE`** (*"Motion swipe"*): faster, lighter overlapping apparent-motion swipe (`50 ms` lead / `40 ms` SOA / `60 ms` land, `d11–13`)
-       - **`2-ARM`** (*"Two arm"*): L/R wrists (`d13`), E-Stop = both arms (`d15`)
-       - **`PHANTOM`** (*"Phantom pan"*): Seiler et al. (2020) steady simultaneous power-law balance across chest (`d10–13`, pure `d13` at hard L/R)
-       - **`DYN-PAN`** (*"Dynamic pan"*): Eguchi et al. (2022) `~1.67 Hz` (`600 ms`) trapezoidal dynamic perturbation with `60 ms` crossfade ramps (`d10–13`, solid `d13` at hard L/R)
-       - **`RABBIT2`** (*"Fast rabbit hop"*): faster, softer cutaneous rabbit (`25 ms` taps, `10 ms` gap / `35 ms` SOA, `90–170 ms` pause, `d11–13`) tuned for cross-chest merging
+       - **`RABBIT`** (*"Rabbit hop"*): Pascher et al. (2023) HaptiX Variant 1 (`40 ms` taps, `80 ms` SOA, uniform `d15`): partial pushes hop `opposite → target` (`1+1` gentle, `2+2` medium); full rail pushes fire pure target-side `3` taps (`L-L-L` / `R-R-R`)
+       - **`SWIPE`** (*"Motion swipe"*): Israr & Poupyrev (2011) *Tactile Brush* apparent motion (`d = 55–120 ms` equal duration, dynamic `SOA = 0.32*d + 47.3 ms`, `200 Hz` quarter-sine attack/decay envelopes peaking at equal `d15`, constant-energy overlap on partial pushes; pure target-side `120 ms` brush swells on full rail pushes)
+       - **`2-ARM`** (*"Two arm"*): L/R wrists (`d10` gentle / `d13` full, `2.6 Hz` hold-pulsing), E-Stop = both arms (`d15`)
+       - **`PHANTOM`** (*"Phantom pan"*): Seiler et al. (2020) continuous steady constant-energy power-law balance ($A_L = A_v\sqrt{1-\beta},\; A_R = A_v\sqrt{\beta}$) across all 16 chest amplitude steps up to `d15`
+       - **`DYN-PAN`** (*"Dynamic pan"*): Eguchi et al. (2022) `1 Hz` (`1000 ms`) trapezoidal virtual-angle perturbation with `100 ms` sweeps and exponential spatial kernel ($T = 15$) across `d0–d15` (steady `d15` at hard L/R)
+       - **`RABBIT2`** (*"Fast rabbit hop"*): Fast merging rabbit (`25 ms` taps, `10 ms` gap / `35 ms` SOA): opposite chest fires at most `1` short lead tap that **fades weaker** as you push further (`35%` `d11` → `16%` `d8` → `0%`), while target chest grows **stronger, denser & faster** (`1` tap → `2` rapid `d14→d15` taps → `3` rapid target-only taps, pause shrinking `160 → 80 ms`)
+       - **`1-SIDE`** (*"Single side pulse"*): Pulses **only** the chest motor on the turn side (`0` opposite-side vibration at any deflection), increasing linearly in **both frequency (`2.2 → 10 Hz`) and intensity (`d10` `27%` → `d15` `100%`)** as you move outward from center
     2. **Step 2 — Stop / E-Stop Button:** `STICK CLK` (Click = Stop, `2×` = Check/Sleep, Front `M5` = E-Stop) · `FRONT M5` (swapped)
     3. **Step 3 — E-Stop Behavior:**
        - **`BOTH BK: ON`** *(default)*: E-Stop (`right_arm`, or both arms in `2-ARM`): rapid urgent `6.25 Hz` pulse (`110 ms ON / 50 ms OFF` at `d15`, min 1 s on click or held until release; distinct from the full-body Fall / Link-Loss siren); squeezing Blue+Red also fires E-Stop.
        - **`BOTH BK: OFF`**: E-Stop on dedicated button only; squeezing Blue+Red slows down (Red wins). No latch.
        - *(`LATCH 5S` is disabled and no longer offered.)*
-    4. **Step 4 — Left-Arm Speed Cue (works in all steering modes):**
-       - **`1-MTR HI/LO`**: weak `d10` Faster / strong `d15` Slower on `left_arm`.
-       - **`2-MTR SWIPE`**: elbow→wrist swipe Faster / wrist→elbow Slower.
-       - **`1-MTR RAMP`**: fast `d0 → d15` crescendo Faster / `d15 → d0` decrescendo Slower.
-       - **`1-MTR PULSE`** *(parking-sensor cadence)*: 5 crisp `50 ms` taps at `d15` on `left_arm` — **Accelerando** (gaps shrink `180 → 125 → 80 → 45 ms`, 4 Hz → 10.5 Hz) = Faster; **Ritardando** (gaps widen `45 → 80 → 125 → 180 ms`) = Slower. Clearly distinct from the steady `200 ms` on/off Non-Emergency Stop pulse.
+    4. **Step 4 — Left-Arm Speed Cue (all 4 modes buzz LOWER arm `left_arm_2` ONLY for Faster, and UPPER arm `left_arm` ONLY for Slower):**
+       - **`SPLIT HI/LO`**: weak `d10` double-pulse on lower arm = Faster / strong `d15` on upper arm = Slower.
+       - **`2-MTR SPLIT`**: pure `d15` positional pulses — `2 × 160 ms` on lower arm = Faster / `1 × 320 ms` on upper arm = Slower.
+       - **`SPLIT RAMP`**: fast `d0 → d15` crescendo on lower arm = Faster / `d15 → d0` decrescendo on upper arm = Slower.
+       - **`SPLIT PULSE`** *(parking-sensor cadence)*: 5 crisp `50 ms` taps at `d15` — **Accelerando** (`180 → 125 → 80 → 45 ms` gaps) on lower arm = Faster; **Ritardando** (`45 → 80 → 125 → 180 ms` gaps) on upper arm = Slower. Clearly distinct from the steady `200 ms` on/off Non-Emergency Stop pulse on **both** left-arm motors.
     5. **Step 5 — Fall Detection:** `OFF` · `IMPACT` · `FREEFALL` · `IMP+STILL` · `SPIN+IMP` · `VERT DROP` (applied immediately on Save; moving-only gate requires `>= 1.5 s` of pre-drop skiing motion so stationary lanyard drops are ignored; fires the brownout-safe alternating 3-motor Chest↔Arms siren for 5 s; click Stop to cancel).
 
 - **Hold side `BtnB` (`> 1.5 s`):** simulate lost link.
 - **Auto-Sleep (chairlift / lodge):**
-  - **Guide:** automatically sleeps after **`2 min` idle** when connected (or `3 min` when disconnected). Sends the sleep cue to the skier (`left_arm` `d15 → d13 → d10`, link-loss alarm suppressed), then **fully stops Wi-Fi (`esp_wifi_stop()`)**, powers down the speaker codec, and enters **ESP32-S3 Light Sleep** (`50 ms` hops when unplugged) for ~10× lower battery draw. Move the stick or press any button (including side `BtnB`) to wake automatically (~30 ms radio restart + skier wakes on the first packet).
+  - **Guide:** automatically sleeps after **`2 min` idle** when connected (or `3 min` when disconnected). Sends the sleep cue to the skier (`left_arm` `d15 → d13 → d10`, link-loss alarm suppressed), then **fully stops Wi-Fi (`esp_wifi_stop()`)**, powers down the speaker codec, and enters **ESP32-S3 Light Sleep** (`50 ms` hops when unplugged) for ~10× lower battery draw. Move the stick or press any button (including side `BtnB`) to wake automatically (~30 ms radio restart + skier wakes on the first packet). If left asleep **unplugged on battery for `60 min` continuously** (`kSleepAutoPowerOffMs` in `ski_config.h`), the guide logs `POWER_OFF:AUTO_SLEEP` and shuts itself off silently so a forgotten unit cannot drain to `0%` overnight (click the power button once to turn it back on).
   - **Skier (`BOOT` / `GPIO 0`):**
     - **Press during alarm:** immediately silences an active link-lost buzz.
     - **Short press (when awake):** 5-motor self-check sweep (+ link double-tap if linked).

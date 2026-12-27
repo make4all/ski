@@ -195,7 +195,9 @@ class SpeakerCue {
   void startNextWav() {
     if (wav_head_ >= wav_tail_) return;
     const voice::Clip* c = wav_queue_[wav_head_++];
-    if (c) M5.Speaker.playWav(c->data, c->len);
+    if (c && !M5.Speaker.playWav(c->data, c->len)) {
+      playConnectedChime(millis());
+    }
   }
 
   static constexpr size_t kMaxTones = 16;
@@ -230,6 +232,7 @@ PlanEngine engine;
 FallAlarm fallAlarm(kFallOff);
 BatteryMonitor battMon(kBatteryLowPercent, kBatteryCriticalPercent, kBatteryWarnRepeatMs,
                        kBatteryCriticalRepeatMs, kBatterySmoothingMs);
+SleepPowerOffTimer sleepPowerOff(kSleepAutoPowerOffMs);
 TelemetryTracker telemetry;
 
 // Forward declarations for telemetry persistence (defined below)
@@ -360,6 +363,7 @@ void beginSleepRadioHandshake(uint32_t now, bool wasConn) {
 void wakeHardwareFromSleep(uint32_t now) {
   static uint32_t nextResumeTryMs = 0;
   static uint16_t resumeFailures = 0;
+  sleepPowerOff.reset();
   sleepRadioPending = false;
   sleepWasConnected = false;
   remoteSleeping = false;
@@ -477,9 +481,11 @@ void readStick(uint32_t now) {
   static uint8_t streamDiv = 0;
   if (streamStick && ++streamDiv >= 4) {  // 50 Hz
     streamDiv = 0;
-    Serial.printf("STICK t=%lu x=%4d y=%4d sx=%+0.2f sy=%+0.2f click=%d ok=%d\n",
+    Serial.printf("STICK t=%lu x=%4d y=%4d sx=%+0.2f sy=%+0.2f click=%d ok=%d blue=%d red=%d a=%d b=%d\n",
                   (unsigned long)now, rawJoyX, rawJoyY, shaper.x(), shaper.y(), stickClick ? 1 : 0,
-                  joyOk ? 1 : 0);
+                  joyOk ? 1 : 0, lineLow[DualButton::kBlue] ? 1 : 0,
+                  lineLow[DualButton::kRed] ? 1 : 0, M5.BtnA.isPressed() ? 1 : 0,
+                  M5.BtnB.isPressed() ? 1 : 0);
   }
 }
 
@@ -706,33 +712,36 @@ void renderSetup() {
 
   int y = 34;
   if (step == 1) {
-    y = 30;
+    y = 28;
     for (uint8_t i = 1; i <= kNumSteerModes; ++i) {
       const bool sel = (i == engine.draftSteer());
       canvas.setTextColor(sel ? TFT_GREEN : TFT_LIGHTGREY);
       canvas.setCursor(6, y);
       canvas.printf("%s%s", sel ? "> " : "  ", steerLabel(i));
-      y += 20;
+      y += 18;
     }
     canvas.setTextColor(TFT_CYAN);
     if (engine.draftSteer() == 1) {
-      canvas.drawString("3-tap hop d14-15", 6, 154);
-      canvas.drawString("80ms SOA L<->R", 6, 172);
+      canvas.drawString("1-2x hop / 3x 1sd", 6, 158);
+      canvas.drawString("80ms SOA d15", 6, 175);
     } else if (engine.draftSteer() == 2) {
-      canvas.drawString("Fast swipe d11-13", 6, 154);
-      canvas.drawString("40ms SOA L<->R", 6, 172);
+      canvas.drawString("Brush / 1sd rail", 6, 158);
+      canvas.drawString("55-120ms d15", 6, 175);
     } else if (engine.draftSteer() == 3) {
-      canvas.drawString("L/R wrists d13", 6, 154);
-      canvas.drawString("E-Stop = both d15", 6, 172);
+      canvas.drawString("L/R wrists d13", 6, 158);
+      canvas.drawString("E-Stop = both d15", 6, 175);
     } else if (engine.draftSteer() == 4) {
-      canvas.drawString("Steady phantom", 6, 154);
-      canvas.drawString("Power-law d10-13", 6, 172);
+      canvas.drawString("Steady phantom", 6, 158);
+      canvas.drawString("Power-law d0-15", 6, 175);
     } else if (engine.draftSteer() == 5) {
-      canvas.drawString("Dyn pan 1.7Hz d13", 6, 154);
-      canvas.drawString("60ms rock L<->R", 6, 172);
+      canvas.drawString("Dyn pan 1Hz d15", 6, 158);
+      canvas.drawString("100ms exp L<->R", 6, 175);
+    } else if (engine.draftSteer() == 6) {
+      canvas.drawString("Cresc / 3x 1sd", 6, 158);
+      canvas.drawString("35ms SOA d12-15", 6, 175);
     } else {
-      canvas.drawString("Fast soft d11-13", 6, 154);
-      canvas.drawString("10ms gap 35ms SOA", 6, 172);
+      canvas.drawString("1-side freq+amp", 6, 158);
+      canvas.drawString("2.2-10Hz d10-15", 6, 175);
     }
   } else if (step == 2) {
     for (uint8_t i = 1; i <= kNumStopButtons; ++i) {
@@ -783,17 +792,17 @@ void renderSetup() {
     }
     canvas.setTextColor(TFT_YELLOW);
     if (engine.draftSpeed() == 1) {
-      canvas.drawString("Fast: weak d10", 6, 134);
-      canvas.drawString("Slow: strong d15", 6, 152);
+      canvas.drawString("Fast: Low d10", 6, 134);
+      canvas.drawString("Slow: Upp d15", 6, 152);
     } else if (engine.draftSpeed() == 2) {
-      canvas.drawString("Fast: Elb->Wrst", 6, 134);
-      canvas.drawString("Slow: Wrst->Elb", 6, 152);
+      canvas.drawString("Fast: Low 2x d15", 6, 134);
+      canvas.drawString("Slow: Upp 1x d15", 6, 152);
     } else if (engine.draftSpeed() == 3) {
-      canvas.drawString("Fast: d0 -> d15", 6, 134);
-      canvas.drawString("Slow: d15 -> d0", 6, 152);
+      canvas.drawString("Fast: Low d0->15", 6, 134);
+      canvas.drawString("Slow: Upp d15->0", 6, 152);
     } else {
-      canvas.drawString("Fast: speed-up", 6, 134);
-      canvas.drawString("Slow: slow-down", 6, 152);
+      canvas.drawString("Fast: Low accel", 6, 134);
+      canvas.drawString("Slow: Upp decel", 6, 152);
     }
   } else {
     for (uint8_t i = 1; i <= kNumFallModes; ++i) {
@@ -1050,6 +1059,7 @@ bool take() {
 }
 
 void release() {
+  if (M5.getBoard() != m5::board_t::board_M5StickS3) return;
   const bool a = M5.In_I2C.bitOff(kPmicAddr, kRegConfig1, 0x01, kI2cHz);
   const bool b = M5.In_I2C.bitOff(kPmicAddr, kRegConfig2, 0x01, kI2cHz);
   taken = !(a && b);
@@ -1090,15 +1100,23 @@ void begin() {
   Serial.printf("Power button sounds %s\n", owned ? "on" : "unavailable (hardware power-off unchanged)");
 }
 
-void powerOff() {
-  Serial.println("Power button double-click -> powering off");
-  telemetry.logPowerOff(millis(), activeModes(), cachedBattPct >= 0 ? cachedBattPct * 10 : -10,
-                        cachedBattMv, temperatureRead());
-  telem::flush(millis(), true);
-  ensureSpeakerAwake();
-  setScreenAwake(true);
-  const uint16_t bye[] = {3100, 2300, 1750, 1300, 900};
-  playTune(bye, 5, kAlarmVolume);
+void powerOff(bool autoFromSleep = false) {
+  const uint32_t now = millis();
+  Serial.println(autoFromSleep ? "SLEEP: unplugged auto power-off timeout -> powering off"
+                               : "Power button double-click -> powering off");
+  cachedBattPct = M5.Power.getBatteryLevel();
+  cachedBattMv = M5.Power.getBatteryVoltage();
+  telemetry.logPowerOff(now, activeModes(), cachedBattPct >= 0 ? cachedBattPct * 10 : -10,
+                        cachedBattMv, temperatureRead(),
+                        autoFromSleep ? kPowerOffAutoSleep : kPowerOffClean);
+  telem::flush(now, true);
+  if (!autoFromSleep) {
+    ensureSpeakerAwake();
+    setScreenAwake(true);
+    const uint16_t bye[] = {3100, 2300, 1750, 1300, 900};
+    playTune(bye, 5, kAlarmVolume);
+  }
+  M5.Power.setExtOutput(false);
   release();  // the chip gets its normal button behavior back for the next power-on
   M5.Power.powerOff();
 }
@@ -1513,7 +1531,7 @@ void setup() {
   engine = PlanEngine(ecfg);
   fallAlarm.setMode(engine.fallMode());
 
-  // JoyStick Hat with 32-sample boot centring + StickShaper (fullScale=100, deadZone=0.15)
+  // JoyStick Hat with 32-sample boot centring + StickShaper (fullScale=100, deadZone=0.08)
   StickConfig sc;
   sc.invertX = kJoystickFlipX;
   sc.invertY = kJoystickFlipY;
@@ -1641,6 +1659,7 @@ void loop() {
   if (guideControlActive()) lastGuideActivityMs = now;
 
   if (demoMode) {
+    sleepPowerOff.reset();
     runDemo(now);
     return;
   }
@@ -1684,6 +1703,7 @@ void loop() {
 
   // Enter 5-Step Spoken Setup Mode on short Side BtnB press
   if (!engine.isInSetup() && btnBShortRelease && !kSetupLocked) {
+    if (radio.isSuspended() || speakerSuspended) wakeHardwareFromSleep(now);
     telemetry.flushOpenGestures(now, activeModes());
     setupEnterMs = now;
     engine.enterSetup(now);
@@ -1700,6 +1720,7 @@ void loop() {
 
   // Inside 5-Step Spoken Setup Mode: motors OFF, speak & draw choices
   if (engine.isInSetup()) {
+    sleepPowerOff.reset();
     screenOffAtMs = now + kScreenTimeoutMs;
     if (stickTick || btnBShortRelease || M5.BtnA.wasPressed()) {
       const SetupAction act =
@@ -2003,6 +2024,11 @@ void loop() {
         speakerSuspended = true;
       }
       const bool usbPresent = cachedCharging || (cachedVbusMv > 4000);
+      if (sleepPowerOff.update(now, !usbPresent)) {
+        sleepPowerOff.reset();
+        pwrbtn::powerOff(/*autoFromSleep=*/true);
+        return;
+      }
       if (!usbPresent) {
         esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(kSleepLightSleepMs) * 1000ULL);
         esp_light_sleep_start();
@@ -2010,6 +2036,7 @@ void loop() {
         delay(25);
       }
     } else {
+      sleepPowerOff.reset();
       delay(2);
     }
   }

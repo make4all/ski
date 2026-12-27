@@ -48,6 +48,8 @@ COMMAND_FIELDS = [
     "slopes_action",
     "cmd_type",
     "cmd_subtype",
+    "effective_cmd_type",
+    "effective_cmd_subtype",
     "cue_duration_ms",
     "button_hold_ms",
     "steer_mode",
@@ -266,8 +268,13 @@ def build_clean_tables(
     episode_gap_s: float = 2.5,
     cue_window_s: float = 3.5,
     is_dec23: bool = False,
+    is_dec24: bool = False,
+    is_dec26: bool = False,
+    same_phone: bool | None = None,
 ) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     """Construct `(command_rows, turn_rows)` from aligned events, heartbeats, and Slopes GPS."""
+    if same_phone is None:
+        same_phone = guide_gps is skier_raw_gps or guide_gps is skier_gps
     # Index heartbeats by session for nearest RSSI / mode lookup on turns
     hb_epochs = np.array([float(h["aligned_unix_s"]) for h in hbs if h.get("aligned_unix_s")], dtype=float)
     hb_anchored = [h for h in hbs if h.get("aligned_unix_s")]
@@ -366,17 +373,24 @@ def build_clean_tables(
             bleed = is_legacy_fw and _legacy_bleed_occurred(ev.get("steer_mode", ""), sub, legacy_u)
             fixed_s, _, _ = ast.compute_steer_vector_pos_y(sgn * peak_x, mean_y)
 
-        # Group consecutive same-direction STEERs (within same session + segment and <= episode_gap_s)
+        # Group consecutive same-direction STEERs (plus repurposed STOP-as-RIGHT cues, excluding
+        # unplugged no-haptic STEERs) within same session + segment and <= episode_gap_s
+        sig_val_pre = ev.get("signal_validity", "")
+        is_repurposed_right = etype == "STOP" and sig_val_pre == "repurposed_stop_as_right"
+        is_unplugged_steer = etype == "STEER" and sig_val_pre == "unplugged_motor_no_haptic"
+        eff_steer_dir: str | None = (
+            "RIGHT" if is_repurposed_right else (sub if (etype == "STEER" and not is_unplugged_steer) else None)
+        )
         ep_obj: dict[str, Any] | None = None
         t_cmd_s = ep if ep is not None else (ts_ms / 1000.0)
         dur_ms_num = cue_dur_ms if cue_dur_ms is not None else 0
         dur_s = dur_ms_num / 1000.0
-        if etype == "STEER":
+        if eff_steer_dir is not None:
             if (
                 episodes
                 and episodes[-1]["session_id"] == sid
                 and episodes[-1]["segment"] == seg
-                and episodes[-1]["dir"] == sub
+                and episodes[-1]["dir"] == eff_steer_dir
                 and (t_cmd_s - episodes[-1]["t_end_rel"]) <= episode_gap_s
             ):
                 ep_obj = episodes[-1]
@@ -395,7 +409,7 @@ def build_clean_tables(
                     "session_id": sid,
                     "segment": seg,
                     "run_tier": tier,
-                    "dir": sub,
+                    "dir": eff_steer_dir,
                     "t_start_rel": t_cmd_s,
                     "t_end_rel": t_cmd_s + dur_s,
                     "t_start_unix": ep,
@@ -406,6 +420,7 @@ def build_clean_tables(
                     "has_bleed": bleed,
                     "near_wrap": False,
                     "is_legacy_fw": is_legacy_fw,
+                    "repurposed_stop": is_repurposed_right,
                     "matched_turn_ids": [],
                 }
                 episodes.append(ep_obj)
@@ -466,7 +481,9 @@ def build_clean_tables(
         ep_obj["span_s"] = max(0.0, ep_obj["t_end_rel"] - ep_obj["t_start_rel"])
 
     # Second pass: detect physical ski turns across all downhill runs and link to episodes
-    run_defs = ast.extract_run_intervals(events, slopes_actions, is_dec23=is_dec23)
+    run_defs = ast.extract_run_intervals(
+        events, slopes_actions, is_dec23=is_dec23, is_dec24=is_dec24, is_dec26=is_dec26
+    )
     turn_rows: list[dict[str, str]] = []
     lat0_rad = math.radians(float(skier_raw_gps[0, 1])) if len(skier_raw_gps) else 0.0
     s_ts = skier_raw_gps[:, 0] if len(skier_raw_gps) else np.zeros(0)
@@ -535,7 +552,7 @@ def build_clean_tables(
             si_mid = asl.interp_gps_at(skier_raw_gps, t_mid)
             gs_dist = (
                 asl.haversine_m(gi_mid[0], gi_mid[1], si_mid[0], si_mid[1])
-                if (gi_mid is not None and si_mid is not None)
+                if (not same_phone and gi_mid is not None and si_mid is not None)
                 else None
             )
 
@@ -578,11 +595,16 @@ def build_clean_tables(
 
             is_shakedown = tier == "shakedown_noisy"
             is_phys = tier == "physical_guiding_exclude"
+            is_unlinked = tier == "unlinked_base_glide"
             qflags: list[str] = []
             if is_phys:
                 qflags.append("physical_guiding")
+            if is_unlinked:
+                qflags.append("unlinked_pre_pairing")
             if is_shakedown:
                 qflags.append("shakedown_run")
+            if matching and any(ep_o.get("repurposed_stop") for ep_o in matching):
+                qflags.append("cued_via_repurposed_stop_btn")
             if matching and any(ep_o["has_bleed"] for ep_o in matching):
                 qflags.append("cued_with_neg_y_bleed")
             if matching and any(ep_o["near_wrap"] and ep_o["is_legacy_fw"] for ep_o in matching):
@@ -621,7 +643,7 @@ def build_clean_tables(
                     "episode_bump_count": ep_bumps,
                     "episode_type": ep_type,
                     "cue_lead_time_s": lead_s,
-                    "exclude_recommended": _bool_str(is_phys),
+                    "exclude_recommended": _bool_str(is_phys or is_unlinked),
                     "is_shakedown": _bool_str(is_shakedown),
                     "quality_flags": "|".join(qflags) if qflags else "ok",
                 }
@@ -653,12 +675,13 @@ def build_clean_tables(
         matched_t_id = ""
         matched_agrees = ""
 
-        if etype == "STEER" and ep_obj is not None:
+        if ep_obj is not None:
             eid = ep_obj["episode_id"]
+            eff_dir = ep_obj["dir"]
             if eid not in ep_traj_cache:
                 if ep_obj["t_start_unix"] is not None and ep_obj["t_end_unix"] is not None:
                     ep_traj_cache[eid] = _compute_local_trajectory_metrics(
-                        traj_gps, float(ep_obj["t_start_unix"]), float(ep_obj["t_end_unix"]), sub
+                        traj_gps, float(ep_obj["t_start_unix"]), float(ep_obj["t_end_unix"]), eff_dir
                     )
                 else:
                     ep_traj_cache[eid] = {
@@ -673,9 +696,9 @@ def build_clean_tables(
 
             if ep_obj["matched_turn_ids"]:
                 # Prefer a turn matching the commanded direction if one occurred in the cue window
-                same_t = [tid for tid in ep_obj["matched_turn_ids"] if turn_dir_by_id.get(tid) == sub]
+                same_t = [tid for tid in ep_obj["matched_turn_ids"] if turn_dir_by_id.get(tid) == eff_dir]
                 matched_t_id = same_t[0] if same_t else ep_obj["matched_turn_ids"][0]
-                matched_agrees = _bool_str(turn_dir_by_id.get(matched_t_id) == sub)
+                matched_agrees = _bool_str(turn_dir_by_id.get(matched_t_id) == eff_dir)
 
         # Build detailed, non-destructive quality_flags + booleans
         sig_val = ev.get("signal_validity", "")
@@ -684,7 +707,9 @@ def build_clean_tables(
         qflags = []
 
         if not is_run:
-            if "test" in seg or "setup" in seg:
+            if seg == "prior_day_flash_carryover":
+                qflags.append("prior_day_flash_carryover")
+            elif "test" in seg or "setup" in seg or seg == "pre_ski_bench_or_sleep":
                 qflags.append("off_run_testing")
             elif "lift" in seg:
                 qflags.append("off_run_lift")
@@ -711,7 +736,10 @@ def build_clean_tables(
             qflags.append("unclosed_estop_no_end")
 
         is_accidental = False
-        if etype == "SPEED" and sig_val == "accidental_speed":
+        if sig_val == "unplugged_motor_no_haptic":
+            is_accidental = True
+            qflags.append("right_chest_unplugged_no_haptic")
+        elif etype == "SPEED" and sig_val == "accidental_speed":
             is_accidental = True
             qflags.append("accidental_speed_unintelligible")
             if any(0 <= (et_ms - ts_ms) <= 350 for et_ms in estop_both_times.get(sid, [])):
@@ -719,7 +747,11 @@ def build_clean_tables(
             elif cw["hold_ms"] is not None and cw["hold_ms"] <= 150:
                 qflags.append("brief_paddle_brush")
         elif etype == "STOP":
-            if sig_val == "accidental_front_m5_stop":
+            if sig_val == "repurposed_stop_as_right":
+                qflags.append("repurposed_stop_as_right")
+                if any(0 <= (et_ms - ts_ms) <= 1500 for et_ms in estop_any_times.get(sid, [])):
+                    qflags.append("overridden_by_estop")
+            elif sig_val == "accidental_front_m5_stop":
                 is_accidental = True
                 qflags.append("accidental_front_m5_stop")
                 if any(abs(et_ms - ts_ms) <= 1500 for et_ms in estop_any_times.get(sid, [])):
@@ -744,9 +776,11 @@ def build_clean_tables(
             or (not cw["conn"])
             or is_phys
             or is_accidental
+            or ("overridden_by_estop" in qflags)
             or (
                 sig_val
                 in (
+                    "unplugged_motor_no_haptic",
                     "stationary_or_repeat_estop",
                     "attempted_stop_followed_by_estop",
                     "unverified_estop_gps_gap",
@@ -754,6 +788,19 @@ def build_clean_tables(
                 )
             )
         )
+
+        if not cw["conn"]:
+            eff_type = "NONE"
+            eff_sub = "LINK_DISCONNECTED"
+        elif sig_val == "unplugged_motor_no_haptic":
+            eff_type = "NONE"
+            eff_sub = "UNPLUGGED_MOTOR"
+        elif sig_val == "repurposed_stop_as_right":
+            eff_type = "STEER"
+            eff_sub = "RIGHT"
+        else:
+            eff_type = etype
+            eff_sub = sub
 
         command_rows.append(
             {
@@ -771,6 +818,8 @@ def build_clean_tables(
                 "slopes_action": ev.get("slopes_action", ""),
                 "cmd_type": etype,
                 "cmd_subtype": sub,
+                "effective_cmd_type": eff_type,
+                "effective_cmd_subtype": eff_sub,
                 "cue_duration_ms": str(cw["cue_dur_ms"]) if cw["cue_dur_ms"] is not None else "",
                 "button_hold_ms": str(cw["hold_ms"]) if cw["hold_ms"] is not None else "",
                 "steer_mode": ev.get("steer_mode", ""),
@@ -823,11 +872,14 @@ def build_clean_tables(
 
 
 def print_export_summary(cmd_rows: list[dict[str, str]], turn_rows: list[dict[str, str]]) -> None:
-    print(f"=== 1. COMMANDS TABLE (`commands.csv`: {len(cmd_rows)} total rows, 0 deleted) ===")
-    by_type = Counter(r["cmd_type"] for r in cmd_rows)
-    print("  By cmd_type:", dict(by_type))
-    in_run = [r for r in cmd_rows if r["is_downhill_run"] == "True"]
-    keep_all = [r for r in cmd_rows if r["exclude_recommended"] == "False"]
+    carry = [r for r in cmd_rows if "prior_day_flash_carryover" in r["quality_flags"]]
+    day_cmds = [r for r in cmd_rows if "prior_day_flash_carryover" not in r["quality_flags"]]
+    carry_note = f" ({len(day_cmds)} active-day + {len(carry)} flagged prior-day carryover)" if carry else ""
+    print(f"=== 1. COMMANDS TABLE (`commands.csv`: {len(cmd_rows)} total rows, 0 deleted{carry_note}) ===")
+    by_type = Counter(r["cmd_type"] for r in day_cmds)
+    print("  Active-day by cmd_type:", dict(by_type))
+    in_run = [r for r in day_cmds if r["is_downhill_run"] == "True"]
+    keep_all = [r for r in day_cmds if r["exclude_recommended"] == "False"]
     keep_clean = [r for r in keep_all if r["is_shakedown"] == "False"]
     keep_ep = [r for r in keep_clean if r["is_episode_primary"] == "True"]
     print(
@@ -837,10 +889,10 @@ def print_export_summary(cmd_rows: list[dict[str, str]], turn_rows: list[dict[st
 
     print(f"\n=== 2. PHYSICAL TURNS TABLE (`turns.csv`: {len(turn_rows)} total >=10 deg turns) ===")
     by_class = Counter(r["turn_guidance_class"] for r in turn_rows)
-    print("  All 7 runs by guidance class:", dict(by_class))
+    print("  All runs by guidance class:", dict(by_class))
     clean_turns = [r for r in turn_rows if r["exclude_recommended"] == "False" and r["is_shakedown"] == "False"]
     by_clean_class = Counter(r["turn_guidance_class"] for r in clean_turns)
-    print(f"  Clean runs (Runs 3–6, n={len(clean_turns)}):", dict(by_clean_class))
+    print(f"  Clean guided runs (n={len(clean_turns)}):", dict(by_clean_class))
 
 
 def main() -> int:
@@ -869,11 +921,14 @@ def main() -> int:
     with (log_dir / "heartbeats_aligned.csv").open(newline="", encoding="utf-8") as f:
         hbs = list(csv.DictReader(f))
 
-    guide_gps = asl.load_slopes_gps(guide_p, "RawGPS.csv")
-    skier_gps = asl.load_slopes_gps(skier_p, "GPS.csv")
+    same_phone = guide_p.resolve() == skier_p.resolve()
     skier_raw = asl.load_slopes_gps(skier_p, "RawGPS.csv")
+    guide_gps = skier_raw if same_phone else asl.load_slopes_gps(guide_p, "RawGPS.csv")
+    skier_gps = asl.load_slopes_gps(skier_p, "GPS.csv")
     slopes_actions = asl.load_slopes_actions(skier_p)
-    is_dec23 = "2026-12-23" in log_dir.name
+    is_dec23 = "2026-12-23_162837" in log_dir.name
+    is_dec24 = "2026-12-24_180129" in log_dir.name
+    is_dec26 = "2026-12-26_165248" in log_dir.name
 
     cmd_rows, turn_rows = build_clean_tables(
         events,
@@ -884,6 +939,9 @@ def main() -> int:
         slopes_actions,
         turn_deg=args.turn_deg,
         is_dec23=is_dec23,
+        is_dec24=is_dec24,
+        is_dec26=is_dec26,
+        same_phone=same_phone,
     )
 
     print(f"Built clean behavioral tables for: {log_dir}\n")

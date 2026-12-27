@@ -24,7 +24,7 @@ Modular, allergy-safe mounting plan for the **5 VibraForge `v15`/`v16` Pro Helic
 - [ ] **Basic hand-sewing needle + heavy polyester/cotton thread** (if not already on hand)
 
 **Check your electronics bin TODAY (longest shipping risk before Dec 21):**
-- [ ] **`RA-1` (`CN3` → `right_arm`) long JST-SH 4-pin cable (`~70–80 cm` / `1 m`):** Standard STEMMA QT / Qwiic cables often max out at `500 mm`. If you don't have a `750–1000 mm` cable, order either a `1 m` Pin 1→1 JST-SH cable **or** `2×` `400–500 mm` cables + a tiny Qwiic/STEMMA QT dual-header coupler (or splice & heat-shrink two cables cleanly).
+- [ ] **`RA-1` (`CN2` → `right_arm`) long JST-SH 4-pin cable (`~70–80 cm` / `1 m`):** Standard STEMMA QT / Qwiic cables often max out at `500 mm`. If you don't have a `750–1000 mm` cable, order either a `1 m` Pin 1→1 JST-SH cable **or** `2×` `400–500 mm` cables + a tiny Qwiic/STEMMA QT dual-header coupler (or splice & heat-shrink two cables cleanly).
 - [ ] **Other 4 JST-SH cables + 1–2 spares:** `CH-1` (`15–20 cm`), `CH-2` (`20 cm`), `LA-1` (`30–40 cm`), `LA-2` (`15–20 cm`).
 - [ ] **Caliper-measured `USB-C` power cable length (`PWR`):** Must be **`≥ 50–60 cm` (`2–3 ft`)** to reach cleanly from the left shoulder down to the hip pouch or inner jacket pocket (coil any excess neatly at the power bank end).
 
@@ -37,12 +37,12 @@ Modular, allergy-safe mounting plan for the **5 VibraForge `v15`/`v16` Pro Helic
 |---|---|---|---|---|
 | **`CH-1`** | `CN1` (`chain 0`) | Left-shoulder CU → `chest_left` (`addr 0`) | `~15–20 cm` | `Pod Mid` |
 | **`CH-2`** | `CN1` (`chain 0`) | `chest_left` → `chest_right` (`addr 1`, U-loop slack) | `~20 cm` | `Pod End` |
-| **`LA-1`** | `CN2` (`chain 1`) | Left-shoulder CU → `left_arm` (`addr 0`, elbow/upper forearm) | `~30–40 cm` | `Pod Mid` |
-| **`LA-2`** | `CN2` (`chain 1`) | `left_arm` → `left_arm_2` (`addr 1`, lower forearm) | `~15–20 cm` | `Pod End` |
-| **`RA-1`** | `CN3` (`chain 2`) | Left-shoulder CU → across upper chest → `right_arm` (`addr 0`) | **`~70–80 cm`** *(check!)* | `Pod End` |
+| **`LA-1`** | `CN3` (`chain 2`) | Left-shoulder CU → `left_arm` (`addr 0`, elbow/upper forearm) | `~30–40 cm` | `Pod Mid` |
+| **`LA-2`** | `CN3` (`chain 2`) | `left_arm` → `left_arm_2` (`addr 1`, lower forearm) | `~15–20 cm` | `Pod End` |
+| **`RA-1`** | `CN2` (`chain 1`) | Left-shoulder CU → across upper chest → `right_arm` (`addr 0`) | **`~70–80 cm`** *(check!)* | `Pod End` |
 | **`PWR`** | `USB-C` (`+Y`) | Left-shoulder CU (exiting straight down) → Power bank | `~50–60 cm` | Caliper-verified cord |
 
-> **Check `RA-1` first!** Because the Control Unit sits on the **left shoulder**, `RA-1` (`CN3` → `right_arm`) is the longest run (`~70–80 cm` with shoulder & elbow flex slack). If your longest STEMMA QT/Qwiic cable is `30–50 cm`, prepare a longer `75–100 cm` cable or a 4-pin inline extension/coupler before testing.
+> **Check `RA-1` first!** Because the Control Unit sits on the **left shoulder**, `RA-1` (`CN2` → `right_arm`) is the longest run (`~70–80 cm` with shoulder & elbow flex slack). If your longest STEMMA QT/Qwiic cable is `30–50 cm`, prepare a longer `75–100 cm` cable or a 4-pin inline extension/coupler before testing.
 
 ---
 
@@ -55,13 +55,13 @@ Build all of these modular sub-assemblies **before** touching any shirt. You wil
 > - **Motor Pods (`v15`/`v16` Helical Garmin Twist — `pod_garmin_shirt_base.stl`, `pod_garmin_mid_cap.stl`, `pod_garmin_end_cap.stl`, `pod_wire_plug.stl`):** Wrap *around* your complete original assembled round pucks (`Ø 20.33 × 13.9 mm`). Drop the plugged-in puck straight into the cap's `8.0 mm` plug bay, slide a captive `45°` dovetail `Pod Wire Plug` into each ear to pin the 4 JST-SH wires, and twist `48°` clockwise onto any `Pod Garmin Shirt Base` (`8×` chafe-free `Ø 2.8 mm` sew/pin holes, `2×` scalloped `+Y/-Y` ergonomic pinch-grip tabs for effortless counter-hold when untwisting, and `1.50 mm` proud puck nose against the shirt; cap top has `120°` semicircular slits for `20–26 mm` woven Velcro/elastic straps at straight or diagonal angles).
 > - **Control Unit (`v14` shells + `v16` drop-in shims — `cu_bottom_shell.stl`, `cu_top_lid.stl`, `cu_boot_plunger.stl`, `cu_port_plug.stl`, `cu_c_clip.stl`, `cu_wire_clamp_shim.stl`, `cu_ant_coax_saddle.stl`):** **Replaces** any stock VibraForge plastic housing — remove the **bare Small Control Unit PCB (`36.30 × 32.85 mm`) + Seeed XIAO ESP32-S3** and drop the bare PCB directly onto `CU Bottom Shell`'s 3 support pads.
 
-1. Clip the **external 2.4 GHz u.FL antenna** onto the XIAO ESP32-S3 before powering on. Seat the bare Control Unit PCB + XIAO + `CU Boot Plunger` + `CU Port Plug` (in unused **`CN4`**) + `3×` drop-in **`CU Wire Clamp Shim`s** (rib-side down over `CN1`–`CN3` wires) + **`CU Antenna Coax Saddle`** (over the u.FL coax in the high `-Y` window) into the `v14` PETG clamshell with `4×` `CU C-Clip`s, routing the USB-C power cord out the `+Y` top-right pass-through and the thin u.FL antenna coax straight out the high `-Y` `4.4 × 4.4 mm` exit window (sealed underneath by `CU Bottom Shell`'s vertical filler tab; tape/tuck the flat antenna inside the cloth shoulder pouch away from metal).
+1. Clip the **external 2.4 GHz u.FL antenna** onto the XIAO ESP32-S3 before powering on. Seat the bare Control Unit PCB + XIAO + `CU Boot Plunger` + `CU Port Plug` (in unused **`CN4`**; leave the plug out if you connect a spare motor there, since `CN4` buzzes in the power-on sweep) + `3×` drop-in **`CU Wire Clamp Shim`s** (rib-side down over `CN1`–`CN3` wires) + **`CU Antenna Coax Saddle`** (over the u.FL coax in the high `-Y` window) into the `v14` PETG clamshell with `4×` `CU C-Clip`s, routing the USB-C power cord out the `+Y` top-right pass-through and the thin u.FL antenna coax straight out the high `-Y` `4.4 × 4.4 mm` exit window (sealed underneath by `CU Bottom Shell`'s vertical filler tab; tape/tuck the flat antenna inside the cloth shoulder pouch away from metal).
 2. **Orientation on the skier's LEFT shoulder:**
    - Smooth `Z = 0` floor against the shirt/shoulder.
    - **Recessed `Ø 12.8 mm` `BOOT` finger dish & u.FL antenna facing UP/OUTWARD** (clear RF line-of-sight backward to the guide behind).
-   - **`USB-C` pass-through (`+Y`) pointing STRAIGHT DOWN** the left front torso (zero 180° hairpin bend, natural drip loop, and `CN2` exits outer-left straight toward the left sleeve while `CN3` exits inner-right straight toward the chest/right sleeve!).
+   - **`USB-C` pass-through (`+Y`) pointing STRAIGHT DOWN** the left front torso (zero 180° hairpin bend, natural drip loop, and `CN2` (`right_arm`) exits outer-left while `CN3` (`left_arm` / `left_arm_2`) exits inner-right. **Port swap warning:** the connector sides were laid out for the old wiring (`CN2` → left sleeve, `CN3` → chest/right sleeve), so the `RA-1` and `LA-1` cables now cross near the CU. Dry-fit the routing and add strain relief before committing, or swap the cables back to the old ports and revert the map in `ski_config.h`!).
 3. **Sew the Left-Shoulder CU Cloth Pouch:**
-   - Fold a single layer of thin soft cotton/jersey around the closed `v14` CU (`~70 × 70 mm` pocket, leaving room alongside `-Y` for the flat FPC/bar u.FL antenna inside the cloth pouch), with open side cutouts for `CN1–CN3`, a bottom slot for the `USB-C` cord, and a simple fold-over top flap or Velcro tab so the CU cannot slip out.
+   - Fold a single layer of thin soft cotton/jersey around the closed `v14` CU (`~70 × 70 mm` pocket, leaving room alongside `-Y` for the flat FPC/bar u.FL antenna inside the cloth pouch), with open side cutouts for `CN1–CN3` (and `CN4` if a spare motor is plugged in), a bottom slot for the `USB-C` cord, and a simple fold-over top flap or Velcro tab so the CU cannot slip out.
    - Keep only **one thin cloth layer** over the front lid so the recessed `Ø 12.8 mm` `BOOT` finger dish stays unmistakably findable by touch.
    - Sew a **`20 mm` flat cloth belt-loop** (or `~12 cm` vertical cotton twill tab) onto the back of the pouch so it anchors onto the left shoulder seam.
 
@@ -89,7 +89,7 @@ Build all of these modular sub-assemblies **before** touching any shirt. You wil
    - **`chest_right` (`addr 1`):** Arrow **`↑`** (input at BOTTOM from `CH-2`, sealed `+X` wall at TOP).
    - The `~20 cm` `CH-2` cable hangs in a gentle **accordion U-loop** underneath so you can slide both pods anywhere from **`8 cm` to `18 cm` apart** without unplugging or kinking!
 5. Cut `2×` tiny **`4 cm`** pieces of `10–15 mm` Velcro ONE-WRAP to wrap around the elastic bar beside each pod as **slider stops** once you like the spacing.
-6. Route `RA-1` (`CN3` → `right_arm`) neatly along the **back of the horizontal elastic bar** (held by 1–2 tiny Velcro wraps) so zero wire dangles across the chest.
+6. Route `RA-1` (`CN2` → `right_arm`) neatly along the **back of the horizontal elastic bar** (held by 1–2 tiny Velcro wraps) so zero wire dangles across the chest.
 
 #### Chest Option 2 — Direct-to-Shirt Helical Garmin Twist Rings *(Zero elastic bar across chest — `v15`/`v16` Recommended!)*
 Because `v15`/`v16` Motor Pods separate into **`5×` identical ultra-flat `Pod Garmin Shirt Base` rings** (`42.75 × 52.00 × 5.64 mm`, `8×` chafe-free `Ø 2.8 mm` sewing/pinning holes, `2×` scalloped `+Y/-Y` pinch-grip tabs for effortless counter-hold, `1.50 mm` proud puck nose, zero wire slots) and **twist-off wired caps** (`48°` CCW unlock), you can mount `chest_left` and `chest_right` directly onto the outside of the snug base-layer shirt with **zero plastic inside the shirt**:
@@ -152,4 +152,4 @@ Look for:
 4. **Strap the 3 Velcro armbands** (`left_arm` just below left elbow, `left_arm_2` and `right_arm` **`6–8 cm` above the wrist bone** to clear glove cuffs & pole straps; all pod arrows pointing toward the wrist).
 5. **Pin the 6 sleeve wire-guide tabs** along the inner shoulder, inner bicep, and forearm — have the skier reach overhead and bend elbows to verify the `3–4 cm` S-wave slack loops at both shoulders and elbows!
 6. **Connect power bank:** Place the charged Anker in the **left-hip waist-belt pouch** (or **left inner jacket pocket**), plug in `USB-C`, and double-press for **Trickle-Charge mode (green LED)**.
-7. **Run final pre-ski check:** Short-press **`BOOT`** on the left shoulder → confirm crisp **5-motor sweep** (`chest_left` → `chest_right` → `left_arm` → `left_arm_2` → `right_arm` + link double-tap) and have the skier practice one `1.5 s` Sleep/Wake hold blind.
+7. **Run final pre-ski check:** Short-press **`BOOT`** on the left shoulder → confirm the crisp **8-position sweep** (`CN1` `chest_left` → `chest_right`, `CN2` `right_arm` + silent slot, `CN3` `left_arm` → `left_arm_2`, `CN4` silent unless a spare motor is plugged in, ~1.4 s, then the link double-tap on left + right arm) and have the skier practice one `1.5 s` Sleep/Wake hold blind.

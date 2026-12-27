@@ -21,8 +21,7 @@ struct StickConfig {
   float maxCenterOffset = 30.0f;  // reject a boot centre further than this from nominal
   float fullScale = 100.0f;       // counts from centre to full deflection: the shortest side (up,
                                   // ~108) minus the rest drift (~8), so a full push reaches 1.0
-  float deadZone = 0.15f;         // fraction of full scale ignored around centre; covers the
-                                  // 11-count rest drift with a few counts to spare
+  float deadZone = 0.08f;         // 8% of full scale ignored around boot-calibrated centre
   float dirOn = 0.50f;            // |x| that starts a left/right command
   float dirOff = 0.35f;           // |x| below which it stops
   float levelSteps[3] = {0.30f, 0.60f, 0.90f};  // y needed for level 1, 2, 3

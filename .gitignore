@@ -12,3 +12,9 @@ firmware/build/
 firmware/logs/
 firmware/libraries/SkiLink/src/ski_pairing.h
 firmware/guide/voice_clips.h
+
+# Built tools / generated review media (data/render_review_videos.py, data/timing_review.py)
+data/.build/
+data/**/review_videos/
+data/**/timing_review_*.html
+data/**/*_proxy.mp4

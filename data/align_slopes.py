@@ -106,6 +106,155 @@ DEC23_RUN_TIERS: dict[str, str] = {
     "run_7a_ski_to_gondola": "physical_guiding_exclude",
 }
 
+# Empirically locked ts_ms=0 epoch anchor & detailed segment boundaries for 2026-12-24_180129.
+# Session 58 is calibrated to +-15 ms against IMG_9777.MOV's 8-button opening sequence
+# (`video_t = 0.000 s <-> ts_ms = 14,765,210 ms`, QuickTime creationdate 2026-12-24T13:59:18-0700)
+# and cross-validated within 1.0 s by blind 4.5-hour GPS turn-rate correlation (+7.0 sigma).
+DEC24_SESSION_TS0: dict[int, float] = {
+    58: 1798131193.290,  # 2026-12-24T09:53:13.290-07:00
+}
+
+DEC24_VIDEO_SYNC: dict[str, Any] = {
+    "video_file": "IMG_9777.MOV",
+    "session_id": 58,
+    "video_t0_ts_ms": 14765210,
+    "video_t0_unix_s": 1798145958.500,
+    "video_duration_s": 366.268,
+}
+
+DEC24_TIMELINE_SEGMENTS: list[tuple[str, str, str, str]] = [
+    ("2026-12-24 09:50:00 -0700", "2026-12-24 09:54:07 -0700", "other", "pre_run_1_village_boot_no_link"),
+    ("2026-12-24 09:54:07 -0700", "2026-12-24 09:54:53 -0700", "run",   "run_1"),
+    ("2026-12-24 09:54:53 -0700", "2026-12-24 10:22:15 -0700", "other", "village_gondola_queue_and_mode_test"),
+    ("2026-12-24 10:22:15 -0700", "2026-12-24 10:37:26 -0700", "other", "lift_1"),
+    ("2026-12-24 10:37:26 -0700", "2026-12-24 11:06:28 -0700", "other", "pre_run_2_top_hardware_and_mode_testing"),
+    ("2026-12-24 11:06:28 -0700", "2026-12-24 11:28:50 -0700", "run",   "run_2"),
+    ("2026-12-24 11:28:50 -0700", "2026-12-24 11:30:15 -0700", "other", "run_2_midslope_mode_test"),
+    ("2026-12-24 11:30:15 -0700", "2026-12-24 11:39:21 -0700", "run",   "run_2"),
+    ("2026-12-24 11:39:21 -0700", "2026-12-24 11:47:30 -0700", "other", "run_2_midslope_stationary_test"),
+    ("2026-12-24 11:47:30 -0700", "2026-12-24 11:58:18 -0700", "run",   "run_2"),
+    ("2026-12-24 11:58:18 -0700", "2026-12-24 13:09:39 -0700", "other", "midday_village_lunch_and_mode_testing"),
+    ("2026-12-24 13:09:39 -0700", "2026-12-24 13:31:28 -0700", "other", "lift_2"),
+    ("2026-12-24 13:31:28 -0700", "2026-12-24 13:32:29 -0700", "other", "pre_run_3_top_transition"),
+    ("2026-12-24 13:32:29 -0700", "2026-12-24 13:36:45 -0700", "run",   "run_3"),
+    ("2026-12-24 13:36:45 -0700", "2026-12-24 13:41:55 -0700", "other", "run_3_guide_overshoot_uphill_hike"),
+    ("2026-12-24 13:41:55 -0700", "2026-12-24 13:46:31 -0700", "run",   "run_3"),
+    ("2026-12-24 13:46:31 -0700", "2026-12-24 13:52:25 -0700", "other", "lift_3_queue"),
+    ("2026-12-24 13:52:25 -0700", "2026-12-24 13:58:04 -0700", "other", "lift_3"),
+    ("2026-12-24 13:58:04 -0700", "2026-12-24 13:59:46 -0700", "other", "pre_run_4_video_sync_and_transition"),
+    ("2026-12-24 13:59:46 -0700", "2026-12-24 14:06:54 -0700", "run",   "run_4"),
+    ("2026-12-24 14:06:54 -0700", "2026-12-24 14:11:21 -0700", "other", "lift_4_queue"),
+    ("2026-12-24 14:11:21 -0700", "2026-12-24 14:17:01 -0700", "other", "lift_4"),
+    ("2026-12-24 14:17:01 -0700", "2026-12-24 14:17:07 -0700", "other", "pre_run_5_top_transition"),
+    ("2026-12-24 14:17:07 -0700", "2026-12-24 14:19:07 -0700", "run",   "run_5a_ski_to_gondola"),
+    ("2026-12-24 14:19:07 -0700", "2026-12-24 14:21:40 -0700", "other", "gondola_top_unstrap_and_board"),
+    ("2026-12-24 14:21:40 -0700", "2026-12-24 14:38:40 -0700", "other", "gondola_download_ride"),
+    ("2026-12-24 14:38:40 -0700", "2026-12-24 14:55:00 -0700", "other", "village_base_walk_and_exit"),
+    ("2026-12-24 17:55:00 -0700", "2026-12-24 18:10:00 -0700", "other", "evening_usb_log_pull"),
+]
+
+# Confirmed field note on Dec 24 Run 2 (before lunch): partway down Run 2 the right chest motor
+# unplugged and was replugged during lunch (11:58-13:09). After diagnosing & demoing at 11:28:50-11:30:15
+# (1460 m), the guide used STOP (FRONT_M5, pulsing left_arm) to mean "Turn Right" and ESTOP (BOTH_BACK)
+# for stops through the remainder of Run 2 down to the village (11:30:15-11:58:18).
+DEC24_R2_UNPLUGGED_RIGHT_WINDOW: tuple[str, str] = (
+    "2026-12-24 11:30:15 -0700",
+    "2026-12-24 11:58:18 -0700",
+)
+
+DEC24_RUN_TIERS: dict[str, str] = {
+    "run_1": "unlinked_base_glide",
+    "run_2": "clean_chest_dynpan",
+    "run_3": "clean_chest_dynpan",
+    "run_4": "clean_chest_rabbit",
+    "run_5a_ski_to_gondola": "clean_chest_rabbit",
+}
+
+# Empirically locked ts_ms=0 epoch anchor & detailed segment boundaries for 2026-12-26_165248.
+# Session 83 (334.6 min continuous ski session, 2,667 events) is calibrated to +-15 ms against
+# `third party video/IMG_9786.MOV` (`creationdate = 2026-12-26T10:29:27-0700`), which opens with
+# two deliberate triple-taps on the Back Top (FASTER) paddle:
+#   - Triple-Tap #1 (`ts_ms = 4,973,071`, `dur = 1,273 ms`, `hold_ms = 583 ms`): Tap 1 at frame 7
+#     (`0.233 s`), Tap 2 at frame 18 (`0.600 s`), Tap 3/release through `00:01:23` (`1.767 s`).
+#   - Triple-Tap #2 (`ts_ms = 4,976,327`, `dur = 1,252 ms`, `hold_ms = 543 ms`): Tap 1 at frame 105
+#     (`3.500 s`) through Tap 3 at frame 129 (`4.300 s`), followed by `STEER:RIGHT` (`4,977,969`)
+#     at `5.13 s` -> `video_t0_ts_ms = 4,972,830 ms` (`ts0 = 1798301194.620`).
+# Cross-validated 93 min later on `IMG_9788.MOV` (Run 6 Race Lap 4), where the `12:02:26.1`
+# `HIGH_G_IMPACT` (`3.23 g, 389.2 deg/s`, `ts_ms = 10,551,506`) lands at `vid_t = +11.68 s`, the
+# exact video frame (`11.7 s`) of the gate-hit spinout snow cloud!
+DEC26_SESSION_TS0: dict[int, float] = {
+    83: 1798301194.620,  # 2026-12-26T09:06:34.620-07:00
+}
+
+DEC26_VIDEO_SYNC: dict[str, Any] = {
+    "video_file": "IMG_9786.MOV",
+    "session_id": 83,
+    "video_t0_ts_ms": 4972830,
+    "video_t0_unix_s": 1798306167.450,
+    "video_duration_s": 425.260,
+}
+
+DEC26_TIMELINE_SEGMENTS: list[tuple[str, str, str, str]] = [
+    ("2026-12-26 09:06:00 -0700", "2026-12-26 09:55:20 -0700", "other", "pre_run_1_morning_boot_and_village_walk"),
+    ("2026-12-26 09:55:20 -0700", "2026-12-26 09:56:32 -0700", "run",   "run_1"),
+    ("2026-12-26 09:56:32 -0700", "2026-12-26 10:00:35 -0700", "other", "lift_1_queue"),
+    ("2026-12-26 10:00:35 -0700", "2026-12-26 10:18:08 -0700", "other", "lift_1"),
+    ("2026-12-26 10:18:08 -0700", "2026-12-26 10:23:21 -0700", "other", "pre_run_2_top_transition"),
+    ("2026-12-26 10:23:21 -0700", "2026-12-26 10:35:52 -0700", "run",   "run_2"),
+    ("2026-12-26 10:35:52 -0700", "2026-12-26 10:39:33 -0700", "other", "lift_2_queue"),
+    ("2026-12-26 10:39:33 -0700", "2026-12-26 10:44:22 -0700", "other", "lift_2"),
+    ("2026-12-26 10:44:22 -0700", "2026-12-26 10:47:05 -0700", "other", "pre_run_3_top_transition"),
+    ("2026-12-26 10:47:05 -0700", "2026-12-26 10:53:13 -0700", "run",   "run_3"),
+    ("2026-12-26 10:53:13 -0700", "2026-12-26 10:57:40 -0700", "other", "run_3_race_start_gate_wait"),
+    ("2026-12-26 10:57:40 -0700", "2026-12-26 11:00:05 -0700", "run",   "run_3"),
+    ("2026-12-26 11:00:05 -0700", "2026-12-26 11:04:34 -0700", "other", "lift_3_queue"),
+    ("2026-12-26 11:04:34 -0700", "2026-12-26 11:10:19 -0700", "other", "lift_3"),
+    ("2026-12-26 11:10:19 -0700", "2026-12-26 11:10:25 -0700", "other", "pre_run_4_top_transition"),
+    ("2026-12-26 11:10:25 -0700", "2026-12-26 11:15:25 -0700", "run",   "run_4"),
+    ("2026-12-26 11:15:25 -0700", "2026-12-26 11:19:56 -0700", "other", "run_4_race_start_gate_wait"),
+    ("2026-12-26 11:19:56 -0700", "2026-12-26 11:21:59 -0700", "run",   "run_4"),
+    ("2026-12-26 11:21:59 -0700", "2026-12-26 11:25:00 -0700", "other", "lift_4_queue"),
+    ("2026-12-26 11:25:00 -0700", "2026-12-26 11:31:30 -0700", "other", "lift_4"),
+    ("2026-12-26 11:31:30 -0700", "2026-12-26 11:32:19 -0700", "other", "pre_run_5_top_transition"),
+    ("2026-12-26 11:32:19 -0700", "2026-12-26 11:39:01 -0700", "run",   "run_5"),
+    ("2026-12-26 11:39:01 -0700", "2026-12-26 11:43:08 -0700", "other", "run_5_race_start_gate_wait"),
+    ("2026-12-26 11:43:08 -0700", "2026-12-26 11:45:12 -0700", "run",   "run_5"),
+    ("2026-12-26 11:45:12 -0700", "2026-12-26 11:47:28 -0700", "other", "lift_5_queue"),
+    ("2026-12-26 11:47:28 -0700", "2026-12-26 11:53:10 -0700", "other", "lift_5"),
+    ("2026-12-26 11:53:10 -0700", "2026-12-26 11:53:16 -0700", "other", "pre_run_6_top_transition"),
+    ("2026-12-26 11:53:16 -0700", "2026-12-26 11:57:25 -0700", "run",   "run_6"),
+    ("2026-12-26 11:57:25 -0700", "2026-12-26 12:02:10 -0700", "other", "run_6_race_start_gate_wait"),
+    ("2026-12-26 12:02:10 -0700", "2026-12-26 12:05:34 -0700", "run",   "run_6"),
+    ("2026-12-26 12:05:34 -0700", "2026-12-26 12:53:41 -0700", "other", "midday_lodge_lunch_break"),
+    ("2026-12-26 12:53:41 -0700", "2026-12-26 13:00:38 -0700", "other", "lift_6"),
+    ("2026-12-26 13:00:38 -0700", "2026-12-26 13:01:14 -0700", "other", "pre_run_7_top_transition"),
+    ("2026-12-26 13:01:14 -0700", "2026-12-26 13:02:05 -0700", "run",   "run_7"),
+    ("2026-12-26 13:02:05 -0700", "2026-12-26 13:13:14 -0700", "other", "lift_7_peak2peak_queue"),
+    ("2026-12-26 13:13:14 -0700", "2026-12-26 13:28:22 -0700", "other", "lift_7_peak2peak_gondola"),
+    ("2026-12-26 13:28:22 -0700", "2026-12-26 13:37:12 -0700", "other", "pre_run_8_whistler_top_wait"),
+    ("2026-12-26 13:37:12 -0700", "2026-12-26 13:37:55 -0700", "run",   "run_8"),
+    ("2026-12-26 13:37:55 -0700", "2026-12-26 13:39:58 -0700", "other", "run_8_powder_wipeout_recovery"),
+    ("2026-12-26 13:39:58 -0700", "2026-12-26 14:13:56 -0700", "run",   "run_8"),
+    ("2026-12-26 14:13:56 -0700", "2026-12-26 14:17:28 -0700", "other", "lift_8_queue"),
+    ("2026-12-26 14:17:28 -0700", "2026-12-26 14:27:22 -0700", "other", "lift_8"),
+    ("2026-12-26 14:27:22 -0700", "2026-12-26 14:30:56 -0700", "other", "pre_run_9_top_transition"),
+    ("2026-12-26 14:30:56 -0700", "2026-12-26 14:40:41 -0700", "run",   "run_9a_ski_to_whistler_village"),
+    ("2026-12-26 14:40:41 -0700", "2026-12-26 15:10:00 -0700", "other", "whistler_village_walk_and_shuttle"),
+    ("2026-12-26 16:48:00 -0700", "2026-12-26 17:00:00 -0700", "other", "evening_usb_log_pull"),
+]
+
+DEC26_RUN_TIERS: dict[str, str] = {
+    "run_1": "clean_chest_rabbit2",
+    "run_2": "clean_chest_rabbit2",
+    "run_3": "clean_chest_rabbit2_race",
+    "run_4": "clean_chest_rabbit2_race",
+    "run_5": "clean_chest_rabbit2_race",
+    "run_6": "clean_chest_rabbit2_race",
+    "run_7": "clean_chest_rabbit2",
+    "run_8": "clean_chest_rabbit2",
+    "run_9a_ski_to_whistler_village": "clean_chest_rabbit2",
+}
+
 
 def ts_epoch(str_dt: str) -> float:
     return dt.datetime.strptime(str_dt, "%Y-%m-%d %H:%M:%S %z").timestamp()
@@ -239,7 +388,11 @@ def estimate_session_ts0(
     if t_gps1 - t_gps0 < 30:
         return None
 
-    grid = np.arange(t_gps0, t_gps1 + 1, search_step_s, dtype=float)
+    # Pad the search grid by +-5400 s (90 min) of zero turn-rate outside `[t_gps0, t_gps1]` so sessions
+    # powered on BEFORE Slopes GPS recording began (e.g. Dec 26 Session 83 booting 36 min early) are not
+    # edge-clipped by `np.correlate(..., mode="valid")`.
+    pad_s = 5400.0
+    grid = np.arange(t_gps0 - pad_s, t_gps1 + pad_s + 1, search_step_s, dtype=float)
     # Build 1 Hz unwrapped Doppler course turn-rate series (positive = right/CW, negative = left/CCW)
     valid = (skier_gps[:, 5] >= 1.2) & (skier_gps[:, 4] >= 0)
     if np.sum(valid) < 8:
@@ -250,7 +403,7 @@ def estimate_session_ts0(
     for i in range(1, len(vgps)):
         c_unwrap[i] = c_unwrap[i - 1] + ((vgps[i, 4] - vgps[i - 1, 4] + 180.0) % 360.0 - 180.0)
     hdg_grid = np.interp(grid, vgps[:, 0], c_unwrap)
-    spd_grid = np.interp(grid, skier_gps[:, 0], np.maximum(0.0, skier_gps[:, 5]))
+    spd_grid = np.interp(grid, skier_gps[:, 0], np.maximum(0.0, skier_gps[:, 5]), left=0.0, right=0.0)
     omega = np.gradient(hdg_grid, search_step_s)
     omega[spd_grid < 1.2] = 0.0
 
@@ -325,24 +478,30 @@ def speed_min_after(pts: np.ndarray, ep: float, w0: float = 1.0, w1: float = 10.
     ts = pts[:, 0]
     if ep < ts[0] - 2.0 or ep > ts[-1] + 2.0:
         return None
-    m = (ts >= ep + w0) & (ts <= ep + w1)
+    lo, hi = ep + w0, ep + w1
+    cands: list[float] = []
+    m = (ts >= lo) & (ts <= hi)
     if np.any(m):
-        return float(np.min(np.maximum(0.0, pts[m, 5])))
-    # Distinguish an iOS CoreLocation stationary pause (`v_chord < 0.85 m/s` across the gap, which
-    # upper-bounds minimum speed by the Mean Value Theorem) from a moving GPS dropout (`v_chord >= 0.85 m/s`),
-    # which MUST return None so a GPS dropout never masquerades as a 0 m/s stop!
-    idx = int(np.searchsorted(ts, ep + 0.5 * (w0 + w1)))
-    if 0 < idx < len(ts):
-        gap_s = float(ts[idx] - ts[idx - 1])
-        if 8.0 <= gap_s <= 180.0:
+        cands.append(float(np.min(np.maximum(0.0, pts[m, 5]))))
+    # Distinguish an iOS CoreLocation stationary pause (`v_chord < 0.85 m/s` across a >=8 s gap overlapping
+    # `[lo, hi]`, including stops where iOS emitted one last braking fix inside `[lo, hi]` and then paused
+    # fixes for 10-120 s while standing still) from a moving GPS dropout (`v_chord >= 0.85 m/s`), which
+    # MUST return None when no in-window fix exists so a dropout never masquerades as a 0 m/s stop!
+    i0 = max(1, int(np.searchsorted(ts, lo)))
+    i1 = min(len(ts) - 1, int(np.searchsorted(ts, hi)))
+    for idx in range(i0, i1 + 1):
+        t_a, t_b = float(ts[idx - 1]), float(ts[idx])
+        gap_s = t_b - t_a
+        overlap_s = min(t_b, hi) - max(t_a, lo)
+        if 8.0 <= gap_s <= 180.0 and overlap_s >= 1.5:
             chord_m = haversine_m(
                 float(pts[idx - 1, 1]), float(pts[idx - 1, 2]),
                 float(pts[idx, 1]), float(pts[idx, 2]),
             )
             v_chord = chord_m / gap_s
             if v_chord < 0.85:
-                return v_chord
-    return None
+                cands.append(v_chord)
+    return min(cands) if cands else None
 
 
 def classify_signal_validity(
@@ -353,6 +512,8 @@ def classify_signal_validity(
     ep: float | None,
     skier_gps: np.ndarray,
     is_dec23: bool = False,
+    is_dec24: bool = False,
+    is_dec26: bool = False,
 ) -> str:
     rtype = row.get("type", "")
     if not rtype:
@@ -363,11 +524,19 @@ def classify_signal_validity(
         return "system_or_imu"
     if seg == "run_7a_ski_to_gondola":
         return "physical_guide_artifact"
+    in_dec24_unplugged_r = (
+        is_dec24
+        and seg == "run_2"
+        and ep is not None
+        and ts_epoch(DEC24_R2_UNPLUGGED_RIGHT_WINDOW[0]) <= ep < ts_epoch(DEC24_R2_UNPLUGGED_RIGHT_WINDOW[1])
+    )
     if rtype == "SPEED":
         if is_dec23:
             return "accidental_speed"
         return "valid_speed"
     if rtype == "STEER":
+        if in_dec24_unplugged_r and row.get("subtype") == "RIGHT":
+            return "unplugged_motor_no_haptic"
         return "shakedown_steer" if tier == "shakedown_noisy" else "valid_steer"
     if rtype == "STOP":
         if is_dec23:
@@ -376,6 +545,16 @@ def classify_signal_validity(
             if ep is not None and abs(ep - ts_epoch("2026-12-23 12:28:00 -0700")) < 3.0:
                 return "accidental_front_m5_stop"
             return "attempted_stop_followed_by_estop"
+        if in_dec24_unplugged_r:
+            return "repurposed_stop_as_right"
+        if (
+            is_dec26
+            and seg == "run_8"
+            and ep is not None
+            and ts_epoch("2026-12-26 13:37:35 -0700") <= ep <= ts_epoch("2026-12-26 13:37:52 -0700")
+        ):
+            # Confirmed field note: accidental FRONT_M5 ("prefer stop") press during top-of-Whistler powder wipeout
+            return "accidental_front_m5_stop"
         if ep is not None:
             v_pre = speed_mean_before(skier_gps, ep)
             v_post = speed_min_after(skier_gps, ep)
@@ -405,48 +584,176 @@ def align_dataset(
     slopes_actions: list[tuple[float, float, str]],
     *,
     is_dec23: bool = False,
+    is_dec24: bool = False,
+    is_dec26: bool = False,
+    same_phone: bool | None = None,
     session_ts0_overrides: dict[int, float] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[int, float]]:
     """Enrich event and heartbeat records with GPS-aligned timestamps, run/other segments, and validity."""
+    if same_phone is None:
+        same_phone = guide_gps is skier_gps
+
     ts0_map: dict[int, float] = {}
     if is_dec23:
         ts0_map.update(DEC23_SESSION_TS0)
+    if is_dec24:
+        ts0_map.update(DEC24_SESSION_TS0)
+    if is_dec26:
+        ts0_map.update(DEC26_SESSION_TS0)
     if session_ts0_overrides:
         ts0_map.update(session_ts0_overrides)
 
-    # Auto-estimate any remaining unsynced sessions that contain STEER events
     sids = sorted({int(r["session_id"]) for r in events + hbs})
-    for sid in sids:
-        if sid in ts0_map:
-            continue
-        se = [e for e in events if int(e["session_id"]) == sid]
-        if any(e.get("unix_s") for e in se):
-            continue
-        est = estimate_session_ts0(se, skier_gps)
-        if est is not None and est[1] >= 3.0:
-            ts0_map[sid] = est[0]
+    rows_by_sid: dict[int, list[dict[str, str]]] = {sid: [] for sid in sids}
+    ev_by_sid: dict[int, list[dict[str, str]]] = {sid: [] for sid in sids}
+    for r in events:
+        ev_by_sid[int(r["session_id"])].append(r)
+        rows_by_sid[int(r["session_id"])].append(r)
+    for r in hbs:
+        rows_by_sid[int(r["session_id"])].append(r)
 
-    parsed_segments = (
-        [(ts_epoch(s), ts_epoch(e), cat, lbl) for s, e, cat, lbl in DEC23_TIMELINE_SEGMENTS]
-        if is_dec23
-        else build_segments_from_slopes_actions(slopes_actions)
-    )
-    run_tiers = DEC23_RUN_TIERS if is_dec23 else {}
+    sid_dur_s: dict[int, float] = {
+        sid: (max((int(r["ts_ms"]) for r in rows_by_sid[sid]), default=0) / 1000.0)
+        for sid in sids
+    }
+    sid_sync_min: dict[int, float] = {}
+    sid_sync_max: dict[int, float] = {}
+    for sid in sids:
+        us = [float(r["unix_s"]) for r in rows_by_sid[sid] if r.get("unix_s")]
+        if us:
+            sid_sync_min[sid] = min(us)
+            sid_sync_max[sid] = max(us)
+
+    sid_fw: dict[int, int] = {}
+    for e in events:
+        if e.get("type") == "BOOT":
+            for tok in (e.get("detail") or "").split():
+                if tok.startswith("fw="):
+                    try:
+                        sid_fw[int(e["session_id"])] = int(tok.split("=", 1)[1])
+                    except ValueError:
+                        pass
+
+    # Detect prior-day flash carryover sessions:
+    #   (a) any session whose own TIME_SYNC (or a later session's TIME_SYNC on flash) precedes
+    #       today's Slopes GPS start by > 4 hours, OR
+    #   (b) any earlier session recorded under an older firmware build (`fw < min_active_day_fw`)
+    #       left on flash from before reflashing without formatting.
+    prior_day_sids: set[int] = set()
+    gps_t0 = float(skier_gps[0, 0]) if len(skier_gps) > 0 else None
+    gps_t1 = float(skier_gps[-1, 0]) if len(skier_gps) > 0 else None
+    if gps_t0 is not None and gps_t1 is not None:
+        cutoff_ep = gps_t0 - 14400.0
+        for sid in sids:
+            later_syncs = [sid_sync_min[s2] for s2 in sids if s2 >= sid and s2 in sid_sync_min]
+            if later_syncs and min(later_syncs) < cutoff_ep:
+                prior_day_sids.add(sid)
+        active_fws = [
+            sid_fw[sid]
+            for sid in sids
+            if sid in sid_fw
+            and (
+                (sid in ts0_map and ts0_map[sid] >= cutoff_ep)
+                or (sid in sid_sync_min and sid_sync_min[sid] >= cutoff_ep)
+            )
+        ]
+        if active_fws:
+            min_active_fw = min(active_fws)
+            for sid in sids:
+                later_old = [sid_fw[s2] for s2 in sids if s2 >= sid and s2 in sid_fw and sid_fw[s2] < min_active_fw]
+                if later_old:
+                    prior_day_sids.add(sid)
+
+    # Build occupied wall-clock spans [start_ep, end_ep] for already-known sessions so auto-estimated
+    # unsynced sessions respect monotonic session ordering and never overlap an anchored session.
+    anchored_spans: dict[int, tuple[float, float]] = {}
+    for sid in sids:
+        if sid in prior_day_sids:
+            continue
+        if sid in ts0_map:
+            anchored_spans[sid] = (ts0_map[sid], ts0_map[sid] + sid_dur_s[sid])
+        elif sid in sid_sync_min:
+            anchored_spans[sid] = (sid_sync_min[sid], sid_sync_max[sid])
+
+    def _span_compatible(cand_sid: int, cand_ts0: float) -> bool:
+        c0, c1 = cand_ts0, cand_ts0 + sid_dur_s[cand_sid]
+        for asid, (a0, a1) in anchored_spans.items():
+            # Allow tiny 2 s clock jitter at session boundaries, but forbid overlap or order inversion
+            if cand_sid < asid and c1 > a0 + 2.0:
+                return False
+            if cand_sid > asid and c0 < a1 - 2.0:
+                return False
+        return True
+
+    # Auto-estimate remaining unsynced non-carryover sessions, accepting highest z-score first
+    candidates: list[tuple[float, int, float]] = []
+    for sid in sids:
+        if sid in ts0_map or sid in prior_day_sids or sid in sid_sync_min:
+            continue
+        est = estimate_session_ts0(ev_by_sid[sid], skier_gps)
+        if est is not None and est[1] >= 3.0:
+            candidates.append((est[1], sid, est[0]))
+    for _, sid, est_ts0 in sorted(candidates, reverse=True):
+        if _span_compatible(sid, est_ts0):
+            ts0_map[sid] = est_ts0
+            anchored_spans[sid] = (est_ts0, est_ts0 + sid_dur_s[sid])
+
+    # Backward cumulative-duration carryover check: when `kLogFwTag` was not bumped across days
+    # (e.g. Dec 24 -> Dec 25 14.5h overnight sleep test -> Dec 26 ski day), walk backwards from
+    # today's earliest anchored session; once cumulative prior uptime precedes `gps_t0 - 4h`, all
+    # those earlier sessions (and any sessions before them) are prior-day flash carryover.
+    if gps_t0 is not None and anchored_spans:
+        cutoff_ep = gps_t0 - 14400.0
+        earliest_sid = min(anchored_spans.keys())
+        earliest_start = anchored_spans[earliest_sid][0]
+        if earliest_start <= gps_t0 + 1800.0:
+            cum_back_s = 0.0
+            for prev_sid in sorted((s for s in sids if s < earliest_sid), reverse=True):
+                cum_back_s += sid_dur_s[prev_sid]
+                if earliest_start - cum_back_s < cutoff_ep:
+                    for old_sid in sids:
+                        if old_sid <= prev_sid:
+                            prior_day_sids.add(old_sid)
+                    break
+    if is_dec26:
+        # Sessions 12..82 on flash are Dec 23..25 carryover (including Dec 25 USB reflash/bench boots 71..82)
+        for s in sids:
+            if s <= 82:
+                prior_day_sids.add(s)
+
+    if is_dec23:
+        parsed_segments = [(ts_epoch(s), ts_epoch(e), cat, lbl) for s, e, cat, lbl in DEC23_TIMELINE_SEGMENTS]
+        run_tiers = DEC23_RUN_TIERS
+    elif is_dec24:
+        parsed_segments = [(ts_epoch(s), ts_epoch(e), cat, lbl) for s, e, cat, lbl in DEC24_TIMELINE_SEGMENTS]
+        run_tiers = DEC24_RUN_TIERS
+    elif is_dec26:
+        parsed_segments = [(ts_epoch(s), ts_epoch(e), cat, lbl) for s, e, cat, lbl in DEC26_TIMELINE_SEGMENTS]
+        run_tiers = DEC26_RUN_TIERS
+    else:
+        parsed_segments = build_segments_from_slopes_actions(slopes_actions)
+        run_tiers = {}
+
+    first_day_sid = min(anchored_spans.keys()) if anchored_spans else None
 
     def classify_rec(sid: int, ep: float | None) -> tuple[str, str]:
+        if sid in prior_day_sids:
+            return ("other", "prior_day_flash_carryover")
         if ep is None:
             if is_dec23 and 13 <= sid <= 24:
                 return ("other", "dead_batt_boot_morning")
             if is_dec23 and 27 <= sid <= 48:
                 return ("other", "dead_batt_boot_afternoon")
+            if first_day_sid is not None and sid < first_day_sid:
+                return ("other", "pre_ski_bench_or_sleep")
             return ("other", "unanchored_boot")
         for s0, s1, cat, lbl in parsed_segments:
             if s0 <= ep < s1:
                 return (cat, lbl)
         return ("other", "other_unclassified")
 
-    def get_slopes_action(ep: float | None) -> str:
-        if ep is None:
+    def get_slopes_action(sid: int, ep: float | None) -> str:
+        if ep is None or sid in prior_day_sids:
             return ""
         for s0, s1, name in slopes_actions:
             if s0 <= ep <= s1:
@@ -458,8 +765,17 @@ def align_dataset(
         for r in rows:
             sid = int(r["session_id"])
             ts_ms = int(r["ts_ms"])
-            if r.get("unix_s"):
-                ep: float | None = float(r["unix_s"])
+            if sid in prior_day_sids:
+                if r.get("unix_s"):
+                    ep: float | None = float(r["unix_s"])
+                    wtime = fmt_iso(ep)
+                    tsrc = "prior_day_device_sync"
+                else:
+                    ep = None
+                    wtime = ""
+                    tsrc = "prior_day_carryover"
+            elif r.get("unix_s"):
+                ep = float(r["unix_s"])
                 wtime = fmt_iso(ep)  # always format in uniform DEFAULT_TZ (avoids mixed UTC boot anchors)
                 tsrc = "device_sync"
             elif sid in ts0_map:
@@ -473,17 +789,19 @@ def align_dataset(
 
             cat, seg = classify_rec(sid, ep)
             tier = run_tiers.get(seg, "clean_run" if cat == "run" else "non_run")
-            sig_val = classify_signal_validity(r, cat, seg, tier, ep, skier_gps, is_dec23=is_dec23)
+            sig_val = classify_signal_validity(
+                r, cat, seg, tier, ep, skier_gps, is_dec23=is_dec23, is_dec24=is_dec24, is_dec26=is_dec26
+            )
 
             g_alt = g_spd = s_alt = s_spd = dist_s = ""
-            if ep is not None:
+            if ep is not None and sid not in prior_day_sids:
                 gi = interp_gps_at(guide_gps, ep)
                 si = interp_gps_at(skier_gps, ep)
                 if gi is not None:
                     g_alt, g_spd = f"{gi[2]:.1f}", f"{gi[3]:.2f}"
                 if si is not None:
                     s_alt, s_spd = f"{si[2]:.1f}", f"{si[3]:.2f}"
-                if gi is not None and si is not None:
+                if not same_phone and gi is not None and si is not None:
                     dist_s = f"{haversine_m(gi[0], gi[1], si[0], si[1]):.1f}"
 
             nr: dict[str, Any] = dict(r)
@@ -496,7 +814,7 @@ def align_dataset(
                     "segment": seg,
                     "run_tier": tier,
                     "signal_validity": sig_val,
-                    "slopes_action": get_slopes_action(ep),
+                    "slopes_action": get_slopes_action(sid, ep),
                     "guide_alt_m": g_alt,
                     "guide_speed_mps": g_spd,
                     "skier_alt_m": s_alt,
@@ -516,10 +834,31 @@ def print_alignment_summary(
     skier_gps: np.ndarray,
 ) -> None:
     print("=== 1. RUNS VS OTHER SUMMARY ===")
+    carry_hb = [h for h in hb_out if h["segment"] == "prior_day_flash_carryover"]
+    carry_ev = [e for e in ev_out if e["segment"] == "prior_day_flash_carryover"]
+    if carry_hb or carry_ev:
+        c_sids = sorted({int(r["session_id"]) for r in carry_hb + carry_ev})
+        print(
+            f"  [PRIOR-DAY CARRYOVER EXCLUDED FROM TODAY] sessions={c_sids[0]}..{c_sids[-1]} "
+            f"| heartbeats={len(carry_hb)} | events={len(carry_ev)}"
+        )
     for cat in ("run", "other"):
-        chb = [h for h in hb_out if h["category"] == cat]
-        cev = [e for e in ev_out if e["category"] == cat and not (e["type"] == "SLEEP" and e["subtype"] == "PROMPT")]
-        prompts = sum(1 for e in ev_out if e["category"] == cat and e["type"] == "SLEEP" and e["subtype"] == "PROMPT")
+        chb = [h for h in hb_out if h["category"] == cat and h["segment"] != "prior_day_flash_carryover"]
+        cev = [
+            e
+            for e in ev_out
+            if e["category"] == cat
+            and e["segment"] != "prior_day_flash_carryover"
+            and not (e["type"] == "SLEEP" and e["subtype"] == "PROMPT")
+        ]
+        prompts = sum(
+            1
+            for e in ev_out
+            if e["category"] == cat
+            and e["segment"] != "prior_day_flash_carryover"
+            and e["type"] == "SLEEP"
+            and e["subtype"] == "PROMPT"
+        )
         cmds = Counter(
             f"{e['type']}:{e['subtype']}"
             for e in cev
@@ -566,12 +905,37 @@ def print_alignment_summary(
         print(f"  In-run SPEED triggers: n={len(holds)}, median hold={med} ms, <=150 ms={short}/{len(holds)}")
 
 
+def _slopes_source_device(zpath: Path) -> str:
+    try:
+        with zipfile.ZipFile(zpath) as z:
+            if "Metadata.xml" in z.namelist():
+                root = ET.fromstring(z.read("Metadata.xml").decode("utf-8"))
+                return root.attrib.get("sourceDevice", "")
+    except Exception:
+        pass
+    return ""
+
+
 def resolve_slopes_files(log_dir: Path, guide_arg: str | None, skier_arg: str | None) -> tuple[Path, Path]:
     if guide_arg and skier_arg:
         return Path(guide_arg), Path(skier_arg)
     slopes = sorted(log_dir.glob("*.slopes"))
     guide_p = Path(guide_arg) if guide_arg else next((p for p in slopes if "guide" in p.name.lower()), None)
     skier_p = Path(skier_arg) if skier_arg else next((p for p in slopes if "skier" in p.name.lower()), None)
+
+    # When two .slopes archives exist and only one is labeled in its filename (e.g. `... - skier ...slopes`
+    # alongside `December 26, 2026 - Whistler Blackcomb.slopes`), pair the unlabeled archive with the other role
+    # (also recognizing known device IDs: Skier = iPhone14,7, Guide = iPhone15,2).
+    if len(slopes) >= 2:
+        if skier_p is None:
+            skier_p = next((p for p in slopes if p != guide_p and _slopes_source_device(p) == "iPhone14,7"), None)
+        if guide_p is None:
+            guide_p = next((p for p in slopes if p != skier_p and _slopes_source_device(p) == "iPhone15,2"), None)
+        if skier_p is not None and guide_p is None:
+            guide_p = next((p for p in slopes if p != skier_p), None)
+        elif guide_p is not None and skier_p is None:
+            skier_p = next((p for p in slopes if p != guide_p), None)
+
     if skier_p is None and slopes:
         skier_p = slopes[0]
     if guide_p is None:
@@ -610,16 +974,28 @@ def main() -> int:
         hb_fields = [c for c in (hb_reader.fieldnames or []) if c not in EXTRA_COLS]
         hbs = list(hb_reader)
 
+    same_phone = guide_p.resolve() == skier_p.resolve()
     guide_gps = load_slopes_gps(guide_p, "RawGPS.csv")
-    skier_gps = load_slopes_gps(skier_p, "RawGPS.csv")
+    skier_gps = guide_gps if same_phone else load_slopes_gps(skier_p, "RawGPS.csv")
     slopes_actions = load_slopes_actions(skier_p)
-    is_dec23 = "2026-12-23" in log_dir.name
+    is_dec23 = "2026-12-23_162837" in log_dir.name
+    is_dec24 = "2026-12-24_180129" in log_dir.name
+    is_dec26 = "2026-12-26_165248" in log_dir.name
 
     ev_out, hb_out, ts0_map = align_dataset(
-        events, hbs, guide_gps, skier_gps, slopes_actions, is_dec23=is_dec23
+        events,
+        hbs,
+        guide_gps,
+        skier_gps,
+        slopes_actions,
+        is_dec23=is_dec23,
+        is_dec24=is_dec24,
+        is_dec26=is_dec26,
+        same_phone=same_phone,
     )
 
-    print(f"Aligned log directory: {log_dir} (sessions anchored: {sorted(ts0_map.keys())})\n")
+    note = f" [single .slopes archive: {skier_p.name}]" if same_phone else ""
+    print(f"Aligned log directory: {log_dir} (sessions anchored: {sorted(ts0_map.keys())}){note}\n")
     print_alignment_summary(ev_out, hb_out, skier_gps)
 
     if not args.no_write:

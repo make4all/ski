@@ -91,6 +91,8 @@ def extract_run_intervals(
     aligned_events: list[dict[str, str]],
     slopes_actions: list[tuple[float, float, str]],
     is_dec23: bool = False,
+    is_dec24: bool = False,
+    is_dec26: bool = False,
 ) -> list[tuple[str, str, str, list[tuple[float, float]]]]:
     """Return ordered `[(seg_id, display_label, run_tier, [(t0, t1), ...]), ...]` for downhill runs."""
     if is_dec23:
@@ -113,6 +115,50 @@ def extract_run_intervals(
         return [
             (seg, pretty.get(seg, seg), asl.DEC23_RUN_TIERS.get(seg, "clean_run"), by_seg[seg])
             for seg in order
+        ]
+
+    if is_dec24:
+        by_seg24: dict[str, list[tuple[float, float]]] = defaultdict(list)
+        order24: list[str] = []
+        for s_str, e_str, cat, lbl in asl.DEC24_TIMELINE_SEGMENTS:
+            if cat == "run":
+                if lbl not in by_seg24:
+                    order24.append(lbl)
+                by_seg24[lbl].append((asl.ts_epoch(s_str), asl.ts_epoch(e_str)))
+        pretty24 = {
+            "run_1": "Run 1\n(Unlinked*)",
+            "run_2": "Run 2\n(Dyn-Pan)",
+            "run_3": "Run 3\n(Dyn-Pan)",
+            "run_4": "Run 4\n(Rabbit+Vid)",
+            "run_5a_ski_to_gondola": "Run 5a\n(Rabbit)",
+        }
+        return [
+            (seg, pretty24.get(seg, seg), asl.DEC24_RUN_TIERS.get(seg, "clean_run"), by_seg24[seg])
+            for seg in order24
+        ]
+
+    if is_dec26:
+        by_seg26: dict[str, list[tuple[float, float]]] = defaultdict(list)
+        order26: list[str] = []
+        for s_str, e_str, cat, lbl in asl.DEC26_TIMELINE_SEGMENTS:
+            if cat == "run":
+                if lbl not in by_seg26:
+                    order26.append(lbl)
+                by_seg26[lbl].append((asl.ts_epoch(s_str), asl.ts_epoch(e_str)))
+        pretty26 = {
+            "run_1": "Run 1\n(Base)",
+            "run_2": "Run 2\n(Warmup)",
+            "run_3": "Run 3\n(Race 1)",
+            "run_4": "Run 4\n(Race 2)",
+            "run_5": "Run 5\n(Race 3)",
+            "run_6": "Run 6\n(Race 4)",
+            "run_7": "Run 7\n(To P2P)",
+            "run_8": "Run 8\n(Whistler)",
+            "run_9a_ski_to_whistler_village": "Run 9a\n(Village)",
+        }
+        return [
+            (seg, pretty26.get(seg, seg), asl.DEC26_RUN_TIERS.get(seg, "clean_run"), by_seg26[seg])
+            for seg in order26
         ]
 
     runs: list[tuple[str, str, str, list[tuple[float, float]]]] = []
@@ -213,13 +259,19 @@ def build_steering_episodes(
     steer_rows: list[dict[str, str]],
     max_gap_s: float = 2.5,
 ) -> list[dict[str, Any]]:
-    """Group consecutive same-direction STEER events within `max_gap_s` into episodes.
+    """Group consecutive same-direction STEER events (plus STOP commands explicitly marked
+    `signal_validity == 'repurposed_stop_as_right'`) within `max_gap_s` into episodes, skipping
+    unplugged no-haptic steers (`signal_validity == 'unplugged_motor_no_haptic'`).
 
     Sorts by onset timestamp first because on-device gesture records are flushed when the
     gesture ends while carrying the start `ts_ms`.
     """
     ordered = sorted(
-        (e for e in steer_rows if e.get("aligned_unix_s")),
+        (
+            e
+            for e in steer_rows
+            if e.get("aligned_unix_s") and e.get("signal_validity") != "unplugged_motor_no_haptic"
+        ),
         key=lambda e: (float(e["aligned_unix_s"]), int(e.get("ts_ms") or 0)),
     )
     episodes: list[dict[str, Any]] = []
@@ -227,7 +279,7 @@ def build_steering_episodes(
         t_st = float(e["aligned_unix_s"])
         dur_s = int(e.get("duration_ms") or 0) / 1000.0
         t_en = t_st + dur_s
-        d = e["subtype"]
+        d = "RIGHT" if e.get("signal_validity") == "repurposed_stop_as_right" else e["subtype"]
         seg = e.get("segment", "")
         if (
             episodes
@@ -483,15 +535,25 @@ def generate_all_charts(
         fig.patch.set_facecolor("#FFFFFF")
 
         t_first_run = min(r["intervals"][0][0] for r in run_turn_rows)
+        t_last_run = max(r["intervals"][-1][1] for r in run_turn_rows)
         t_base = t_first_run - 360.0
-        t_end = float(skier_raw_gps[-1, 0])
-        gps_sub = skier_raw_gps[(skier_raw_gps[:, 0] >= t_base - 400) & (skier_raw_gps[:, 0] <= t_end + 300)]
+        # Cap post-ski tail at +45 min after the final ski run (covers full gondola download without hours of hotel idle)
+        t_end = min(float(skier_raw_gps[-1, 0]), t_last_run + 2700.0)
+        gps_sub = skier_raw_gps[
+            (skier_raw_gps[:, 0] >= t_base - 400)
+            & (skier_raw_gps[:, 0] <= t_end + 300)
+            & (skier_raw_gps[:, 3] > 50.0)
+        ]
         ax1.plot((gps_sub[:, 0] - t_base) / 3600.0, gps_sub[:, 3], color="#0F172A", lw=1.8,
                  label="Skier Slopes GPS Altitude (m)")
 
         tier_colors = {
             "shakedown_noisy": ("#F59E0B", "Runs 1–2: Shakedown (false triggers / droop)"),
-            "clean_chest_dynpan": ("#10B981", "Run 3: Clean Chest Steering (DYN-PAN)"),
+            "unlinked_base_glide": ("#9CA3AF", "Run 1: Unlinked Base Glide to Gondola (46 s)"),
+            "clean_chest_dynpan": ("#10B981", "Clean Chest Steering (DYN-PAN)"),
+            "clean_chest_rabbit": ("#7C3AED", "Clean Chest Steering (RABBIT)"),
+            "clean_chest_rabbit2": ("#10B981", "Clean Chest Steering (RABBIT2 + 2-MTR_SPLIT)"),
+            "clean_chest_rabbit2_race": ("#7C3AED", "Race Course Runs 3–6 (RABBIT2 Slalom)"),
             "clean_2arm_backup": ("#2563EB", "Runs 4–6: Clean 2-Arm Backup Steering"),
             "physical_guiding_exclude": ("#9CA3AF", "Run 7a: Physical Guiding to Gondola (79 s)"),
             "clean_run": ("#10B981", "Guided Downhill Run"),
@@ -505,7 +567,11 @@ def generate_all_charts(
             ax1.axvspan((t0 - t_base) / 3600.0, (t1 - t_base) / 3600.0, color=col, alpha=0.22,
                         label=lbl if lbl not in seen_labels else None)
             seen_labels.add(lbl)
-            tag = "R7a" if "7a" in r["seg"] else f"R{idx}"
+            tag = (
+                "R5a"
+                if "5a" in r["seg"]
+                else ("R7a" if "7a" in r["seg"] else ("R9a" if "9a" in r["seg"] else f"R{idx}"))
+            )
             ax1.text(((t0 + t1) / 2.0 - t_base) / 3600.0, ymax_alt + 55, tag,
                      ha="center", va="top", fontsize=8.2, fontweight="bold", color="#334155")
 
@@ -520,9 +586,17 @@ def generate_all_charts(
                             edgecolor="white", linewidth=0.6,
                             label="Verified Moving E-Stop (-> 0 m/s)" if "estop" not in seen_labels else None)
                 seen_labels.add("estop")
+            elif e["type"] == "STOP" and e.get("signal_validity") == "valid_stop_moving":
+                tu = float(e["aligned_unix_s"])
+                alt = float(e.get("skier_alt_m") or ymax_alt * 0.8)
+                ax1.scatter((tu - t_base) / 3600.0, alt, color="#EA580C", marker="^", s=32, zorder=5,
+                            edgecolor="white", linewidth=0.5,
+                            label="Verified Moving Stop (-> 0 m/s)" if "vstop" not in seen_labels else None)
+                seen_labels.add("vstop")
 
         span_hrs = max(1.0, (t_end - t_base) / 3600.0)
-        tick_hrs = list(np.arange(0.0, span_hrs + 0.25, 0.5))
+        tick_step = 1.0 if span_hrs > 5.5 else 0.5
+        tick_hrs = list(np.arange(0.0, span_hrs + 0.25, tick_step))
         ax1.set_xticks(tick_hrs)
         ax1.set_xticklabels([dt.datetime.fromtimestamp(t_base + h * 3600.0, tz=tz).strftime("%H:%M") for h in tick_hrs])
         ax1.set_xlabel("Aligned Wall-Clock Time (±2 s GPS sync)", fontsize=10, fontweight="bold")
@@ -548,7 +622,19 @@ def generate_all_charts(
         ax2.set_ylim(0, max(20, int(np.max(totals) * 1.29)))
         ax2.set_ylabel("Physical Skier Turns (>= 10° GPS heading swing)", fontsize=10, fontweight="bold")
         tot_all = int(np.sum(totals))
-        clean_rows = [r for r in run_turn_rows if r["tier"] in ("clean_chest_dynpan", "clean_2arm_backup", "clean_run")]
+        clean_rows = [
+            r
+            for r in run_turn_rows
+            if r["tier"]
+            in (
+                "clean_chest_dynpan",
+                "clean_chest_rabbit",
+                "clean_chest_rabbit2",
+                "clean_chest_rabbit2_race",
+                "clean_2arm_backup",
+                "clean_run",
+            )
+        ]
         c_tot = sum(r["turns"] for r in clean_rows)
         c_win = sum(r["cue_win"] for r in clean_rows)
         ax2.set_title(
@@ -767,9 +853,11 @@ def main() -> int:
     skier_gps = asl.load_slopes_gps(skier_p, "GPS.csv")
     guide_gps = asl.load_slopes_gps(guide_p, "GPS.csv")
     slopes_actions = asl.load_slopes_actions(skier_p)
-    is_dec23 = "2026-12-23" in log_dir.name
+    is_dec23 = "2026-12-23_162837" in log_dir.name
+    is_dec24 = "2026-12-24_180129" in log_dir.name
+    is_dec26 = "2026-12-26_165248" in log_dir.name
 
-    run_defs = extract_run_intervals(events, slopes_actions, is_dec23=is_dec23)
+    run_defs = extract_run_intervals(events, slopes_actions, is_dec23=is_dec23, is_dec24=is_dec24, is_dec26=is_dec26)
 
     # 1. Physical ski turns per run
     print(f"=== 1. PHYSICAL SKI TURNS (>= {args.turn_deg:.0f} deg GPS HEADING SWING, SPEED >= 1.5 m/s) ===")
@@ -777,7 +865,15 @@ def main() -> int:
     tot_skier = tot_guide = tot_cwin = tot_cmatch = 0
     clean_skier = clean_cwin = clean_cmatch = 0
     for seg, label, tier, ivs in run_defs:
-        seg_steers = [e for e in events if e.get("segment") == seg and e.get("type") == "STEER"]
+        seg_steers = [
+            e
+            for e in events
+            if e.get("segment") == seg
+            and (
+                (e.get("type") == "STEER" and e.get("signal_validity") != "unplugged_motor_no_haptic")
+                or e.get("signal_validity") == "repurposed_stop_as_right"
+            )
+        ]
         seg_eps = build_steering_episodes(seg_steers)
         s_turns = detect_turns_hysteresis(skier_raw, ivs, min_angle_deg=args.turn_deg)
         g_turns = detect_turns_hysteresis(guide_gps, ivs, min_angle_deg=args.turn_deg)
@@ -800,7 +896,14 @@ def main() -> int:
         tot_guide += len(g_turns)
         tot_cwin += cwin
         tot_cmatch += cmatch
-        if tier in ("clean_chest_dynpan", "clean_2arm_backup", "clean_run"):
+        if tier in (
+            "clean_chest_dynpan",
+            "clean_chest_rabbit",
+            "clean_chest_rabbit2",
+            "clean_chest_rabbit2_race",
+            "clean_2arm_backup",
+            "clean_run",
+        ):
             clean_skier += len(s_turns)
             clean_cwin += cwin
             clean_cmatch += cmatch
@@ -820,8 +923,14 @@ def main() -> int:
 
     # 2. Bump vs Hold trajectory response
     haptic_steers = [
-        e for e in events
-        if e.get("category") == "run" and e.get("run_tier") != "physical_guiding_exclude" and e.get("type") == "STEER"
+        e
+        for e in events
+        if e.get("category") == "run"
+        and e.get("run_tier") != "physical_guiding_exclude"
+        and (
+            (e.get("type") == "STEER" and e.get("signal_validity") != "unplugged_motor_no_haptic")
+            or e.get("signal_validity") == "repurposed_stop_as_right"
+        )
     ]
     all_eps = build_steering_episodes(haptic_steers, max_gap_s=2.5)
     traj = analyze_episode_trajectories(all_eps, skier_gps)
@@ -841,9 +950,16 @@ def main() -> int:
             f"lat_shift @3.0s={ci['lat_med'][8]:+5.2f} m, @6.0s={ci['lat_med'][14]:+5.2f} m, end+2.5s={ci['lat_end_med']:+5.2f} m"
         )
 
-    # 3. Joystick directionality & -Y thumb droop audit
+    # 3. Joystick directionality & -Y thumb droop audit (joystick STEER commands only)
     print("\n=== 3. JOYSTICK DIRECTIONALITY, -Y DROOP & OPPOSITE-MOTOR BLEED AUDIT ===")
-    jstats = analyze_joystick_directionality(haptic_steers)
+    joy_steers = [
+        e
+        for e in events
+        if e.get("category") == "run"
+        and e.get("run_tier") != "physical_guiding_exclude"
+        and e.get("type") == "STEER"
+    ]
+    jstats = analyze_joystick_directionality(joy_steers)
     for d, st in jstats.items():
         print(
             f"  {d:5s} (n={int(st['n']):2d}): peak_x med={st['peak_x_med']:.2f} (>=0.95: {st['pct_full_x_95']:.0f}%) | "
@@ -852,7 +968,13 @@ def main() -> int:
             f"New +Y-only bleed on full push: {st['new_bleed_on_full_push_pct']:.0f}%"
         )
 
-    glitches = [e for e in events if e.get("type") == "FAULT" and e.get("subtype") == "STICK_GLITCH"]
+    glitches = [
+        e
+        for e in events
+        if e.get("type") == "FAULT"
+        and e.get("subtype") == "STICK_GLITCH"
+        and e.get("segment") != "prior_day_flash_carryover"
+    ]
     print(f"  Logged STICK_GLITCH events across day: {len(glitches)}")
 
     if args.plots:

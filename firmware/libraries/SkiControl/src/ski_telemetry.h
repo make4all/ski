@@ -21,7 +21,7 @@ namespace ski_ctl {
 
 constexpr uint8_t kLogMagic = 0x53;    // 'S'
 constexpr uint8_t kLogVersion = 1;
-constexpr uint32_t kLogFwTag = 20261224;
+constexpr uint32_t kLogFwTag = 20261226;
 
 enum class RecType : uint8_t {
   kBoot = 1,
@@ -98,6 +98,11 @@ enum EstopSource : uint8_t {
   kEstopSrcStickFault = 2,
 };
 
+enum PowerOffEvent : uint8_t {
+  kPowerOffClean = 0,      // manual double-click on power button
+  kPowerOffAutoSleep = 1,  // automatic shutdown after extended unplugged sleep
+};
+
 struct __attribute__((packed)) LogRecord {
   uint8_t magic;
   uint8_t version;
@@ -170,7 +175,7 @@ class TelemetryTracker {
   static constexpr float kPassiveImpactG = 2.5f;
   static constexpr uint32_t kImpactCooldownMs = 1000;
   static constexpr uint32_t kGlitchThrottleMs = 5000;
-  static constexpr float kSteerDeadzone = 0.15f;
+  static constexpr float kSteerDeadzone = ski_cfg::kSteerDeadzone;
 
   void begin(uint16_t session_id) {
     session_id_ = session_id;
@@ -283,9 +288,9 @@ class TelemetryTracker {
   }
 
   void logPowerOff(uint32_t now_ms, uint16_t modes, int32_t batt_pct_x10, int32_t batt_mv,
-                   float temp_c) {
+                   float temp_c, PowerOffEvent reason = kPowerOffClean) {
     flushOpenGestures(now_ms, modes);
-    push(RecType::kPowerOff, 0, modes, now_ms, batt_pct_x10, batt_mv,
+    push(RecType::kPowerOff, static_cast<uint8_t>(reason), modes, now_ms, batt_pct_x10, batt_mv,
          static_cast<int32_t>(temp_c * 10.0f));
   }
 
@@ -464,8 +469,13 @@ class TelemetryTracker {
     }
 
     // 5. Steering gestures (LEFT vs RIGHT, collapsed into 1 record per continuous deflection)
-    const int8_t steer_dir = (!estop_now && in.connected && in.joystick_ok && fabsf(in.x) >= kSteerDeadzone)
-                                 ? (in.x > 0.0f ? 1 : -1)
+    // Use the inputs as the engine used them (cross-snapped), not the raw stick.
+    const float ex = out.eff_valid ? out.eff_x : in.x;
+    const float ey = out.eff_valid ? out.eff_y : in.y;
+    const bool e_top = out.eff_valid ? out.eff_btn_top : in.btn_top;
+    const bool e_bottom = out.eff_valid ? out.eff_btn_bottom : in.btn_bottom;
+    const int8_t steer_dir = (!estop_now && in.connected && in.joystick_ok && fabsf(ex) >= kSteerDeadzone)
+                                 ? (ex > 0.0f ? 1 : -1)
                                  : 0;
     const bool speed_now = out.hasLabel("FASTER") || out.hasLabel("SLOWER");
     if (steer_dir != steer_dir_) {
@@ -483,19 +493,18 @@ class TelemetryTracker {
       }
     }
     if (steer_dir_ != 0) {
-      const float ax = fabsf(in.x);
+      const float ax = fabsf(ex);
       if (ax > steer_peak_x_) steer_peak_x_ = ax;
       steer_sum_x_ += ax;
-      if (fabsf(in.y) > fabsf(steer_peak_y_)) steer_peak_y_ = in.y;
-      steer_sum_y_ += in.y;
+      if (fabsf(ey) > fabsf(steer_peak_y_)) steer_peak_y_ = ey;
+      steer_sum_y_ += ey;
       steer_samples_++;
       if (speed_now) steer_had_speed_ = true;
     }
 
     // 6. Speed gestures (FASTER / SLOWER)
     const int8_t speed_dir = out.hasLabel("FASTER") ? 1 : (out.hasLabel("SLOWER") ? -1 : 0);
-    const bool speed_btn_held = in.buttons_ok && ((speed_dir > 0 && in.btn_top) ||
-                                                  (speed_dir < 0 && in.btn_bottom));
+    const bool speed_btn_held = (speed_dir > 0 && e_top) || (speed_dir < 0 && e_bottom);
     if (speed_dir != speed_dir_) {
       if (speed_dir_ != 0) emitSpeed(now, modes);
       if (speed_dir != 0) {

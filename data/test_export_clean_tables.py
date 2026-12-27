@@ -226,6 +226,87 @@ class ExportCleanTablesTests(unittest.TestCase):
         self.assertIn("unclosed_estop_no_end", cmds[1]["quality_flags"])
         self.assertIn("unverified_gps_gap", cmds[1]["quality_flags"])
         self.assertEqual(cmds[1]["exclude_recommended"], "True")
+        # Single-phone call (`skier_raw` passed for both guide and skier) leaves guide_skier_dist_m blank
+        self.assertEqual(turns[0]["guide_skier_dist_m"], "")
+
+    def test_repurposed_stop_as_right_matches_right_turn_while_unplugged_right_steer_excluded(self) -> None:
+        t_run0 = asl.ts_epoch("2026-12-24 11:35:00 -0700")
+        gps_rows: list[list[float]] = []
+        lat, lon = 50.1, -122.9
+        for s in range(0, 22):
+            ep = t_run0 + s
+            # Straight South (180 deg) for 0..4s, then carves +45 deg RIGHT (180 -> 225 deg) over 4..12s
+            crs = 180.0 if s <= 4 else min(225.0, 180.0 + (s - 4) * 5.625)
+            spd = 4.5
+            rad = np.radians(crs)
+            lat += (spd * np.cos(rad)) / 111320.0
+            lon += (spd * np.sin(rad)) / (111320.0 * np.cos(np.radians(50.1)))
+            gps_rows.append([ep, lat, lon, 1400.0 - 0.5 * s, crs, spd, 4.0, 4.0])
+        skier_raw = np.array(gps_rows, dtype=float)
+        actions = [(t_run0, t_run0 + 22.0, "Run_2")]
+
+        evs = [
+            {
+                **make_ev("58", 1_000, "BOOT", "POWERON", detail="joy=1 peer=1 demo=0 wdt=1 fw=20261224"),
+                "aligned_unix_s": f"{t_run0:.3f}",
+                "aligned_wall_time": asl.fmt_iso(t_run0),
+                "time_source": "slopes_aligned",
+                "category": "run",
+                "segment": "run_2",
+                "run_tier": "clean_chest_dynpan",
+                "signal_validity": "system_or_imu",
+            },
+            # Reflex right joystick push at +2.0s while right chest was unplugged -> no haptic!
+            {
+                **make_ev(
+                    "58", 2_000, "STEER", "RIGHT", duration_ms="300",
+                    detail="peak_x=1.00 mean_x=0.90 peak_y=-0.10 mean_y=-0.05 conn=1 with_speed=0",
+                ),
+                "steer_mode": "DYN-PAN",
+                "aligned_unix_s": f"{t_run0 + 2.0:.3f}",
+                "aligned_wall_time": asl.fmt_iso(t_run0 + 2.0),
+                "time_source": "slopes_aligned",
+                "category": "run",
+                "segment": "run_2",
+                "run_tier": "clean_chest_dynpan",
+                "signal_validity": "unplugged_motor_no_haptic",
+            },
+            # Immediately corrected at +3.2s with STOP button repurposed as "Turn Right"!
+            {
+                **make_ev("58", 3_200, "STOP", "STOP", duration_ms="1050", detail="hold_ms=220 conn=1 btn=FRONT_M5"),
+                "steer_mode": "DYN-PAN",
+                "aligned_unix_s": f"{t_run0 + 3.2:.3f}",
+                "aligned_wall_time": asl.fmt_iso(t_run0 + 3.2),
+                "time_source": "slopes_aligned",
+                "category": "run",
+                "segment": "run_2",
+                "run_tier": "clean_chest_dynpan",
+                "signal_validity": "repurposed_stop_as_right",
+            },
+        ]
+
+        cmds, turns = ect.build_clean_tables(evs, [], skier_raw, skier_raw, skier_raw, actions)
+        self.assertEqual(len(cmds), 2)
+        # Unplugged STEER:RIGHT preserves raw STEER:RIGHT, sets effective NONE:UNPLUGGED_MOTOR, and is excluded
+        self.assertEqual(cmds[0]["cmd_type"], "STEER")
+        self.assertEqual(cmds[0]["cmd_subtype"], "RIGHT")
+        self.assertEqual(cmds[0]["effective_cmd_type"], "NONE")
+        self.assertEqual(cmds[0]["effective_cmd_subtype"], "UNPLUGGED_MOTOR")
+        self.assertEqual(cmds[0]["episode_id"], "")
+        self.assertEqual(cmds[0]["exclude_recommended"], "True")
+        self.assertIn("right_chest_unplugged_no_haptic", cmds[0]["quality_flags"])
+        # Repurposed STOP preserves raw STOP:STOP, sets effective STEER:RIGHT, forms EP0001, and matches T0001!
+        self.assertEqual(cmds[1]["cmd_type"], "STOP")
+        self.assertEqual(cmds[1]["cmd_subtype"], "STOP")
+        self.assertEqual(cmds[1]["effective_cmd_type"], "STEER")
+        self.assertEqual(cmds[1]["effective_cmd_subtype"], "RIGHT")
+        self.assertEqual(cmds[1]["episode_id"], "EP0001")
+        self.assertEqual(cmds[1]["exclude_recommended"], "False")
+        self.assertIn("repurposed_stop_as_right", cmds[1]["quality_flags"])
+        self.assertEqual(cmds[1]["matched_turn_id"], "T0001")
+        self.assertEqual(cmds[1]["matched_turn_dir_agrees"], "True")
+        self.assertEqual(turns[0]["turn_guidance_class"], "cue_matched")
+        self.assertIn("cued_via_repurposed_stop_btn", turns[0]["quality_flags"])
 
 
 if __name__ == "__main__":

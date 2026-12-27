@@ -13,6 +13,8 @@
 #   make logs-info                        show StickS3 flash log usage & session count
 #   make logs-sync                        sync laptop wall-clock time to StickS3 (optional)
 #   make logs-clear                       erase StickS3 flash log after verifying download
+#   make stick-cal                        guided stick matching test (7 targets; LITTLE=0.5 sets the gentle-steer x); saves to logs/stick_cal/
+#   make stick                            live joystick viewer (circle + trail); add RAW=1 for raw values
 #
 # T names a field firmware (guide, skier) or a bench test (t01_board_check..t06_poc_skier).
 # Sketches whose name contains "skier" build for the skier-side board (FQBN_SKIER),
@@ -41,7 +43,7 @@ VOICE_HDR   := guide/voice_clips.h
 VOICE_WAVS  := $(wildcard ../code/voice/*.wav)
 PREP        := $(if $(filter guide,$(T)),$(VOICE_HDR),)
 
-.PHONY: compile upload monitor flash all ports test voices clean logs-pull logs-info logs-sync logs-clear
+.PHONY: compile upload monitor flash all ports test voices clean logs-pull logs-info logs-sync logs-clear stick stick-cal
 
 $(VOICE_HDR): $(VOICE_WAVS) tools/gen_voice_header.py
 	python3 tools/gen_voice_header.py
@@ -86,6 +88,12 @@ logs-info:
 
 logs-sync:
 	python3 tools/pull_logs.py sync $(if $(PORT),--port $(PORT),)
+
+stick:
+	python3 tools/stick_view.py $(if $(PORT),--port $(PORT),) $(if $(RAW),--raw,)
+
+stick-cal:
+	python3 tools/stick_cal.py $(if $(PORT),--port $(PORT),) $(if $(ROUNDS),--rounds $(ROUNDS),) $(if $(LITTLE),--little-x $(LITTLE),)
 
 logs-clear:
 	python3 tools/pull_logs.py clear $(if $(PORT),--port $(PORT),)

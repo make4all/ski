@@ -36,6 +36,23 @@ Each script auto-discovers the newest session folder under `data/` or `firmware/
    python3 data/export_clean_tables.py [LOG_DIR] [--turn-deg 10.0]
    ```
 
+6. **`visualize_skier_haptics.py`** (tests: `test_visualize_skier_haptics.py`)
+   - Visualizes **any** guide telemetry log (`ski_log.bin`, `events.csv`, `events_aligned.csv`, or log folder) showing:
+     1. The **Signal Sent** banner directly above the skier's head (plus remapped effective signal or unplugged/disconnected warnings),
+     2. The **Skier Body** (`Guide POV` from behind, with 1-click `Front Mirror` toggle) animating which of the 5 VibraForge buzzers (`chest_left`, `chest_right`, `left_arm` upper, `left_arm_2` lower, `right_arm` wrist) was buzzing and at what duty (`d0–d15` / `0–100%`),
+     3. The **Guide Handheld Front & Back** (Front 2D thumbstick, Stick Center Click, Screen, and Front `M5` button; Back Top `Blue` `FASTER` and Bottom `Red` `SLOWER` paddles + `BOTH_BACK` dual squeeze) lighting up what was physically pressed vs. tap-latched, and
+     4. A **5-Channel Rolling Waveform Strip** + optional side-by-side `<video>` sync (e.g., `IMG_9777.MOV`).
+   - Writes:
+     - Offline interactive HTML player (`skier_haptic_viz.html`),
+     - Static multi-panel or single-instant (`--at-ms`) PNG figure (`--png`, `skier_haptic_snapshot.png`),
+     - Standalone `.mp4` (H.264) or transparent-alpha `.mov` (Apple ProRes 4444 via `--transparent` for dropping onto a video editor timeline) haptic movie (`--movie [OUT.mp4] [--start-ms T0 --end-ms T1 | --duration-s D] [--fps 30]`), and
+     - Direct HUD video overlay composited onto an existing camera `.MOV` / `.MP4` with original audio preserved (`--overlay-video CLIP.MOV [--movie OUT.mp4] [--overlay-pos bottom-right|top-right|bottom-left|top-left|side-by-side] [--video-t0-ms MS] [--trim-start-s S --trim-duration-s D]`; auto-aligns via QuickTime `creationdate`/`mvhd` metadata when `events_aligned.csv` is present).
+   ```bash
+   python3 data/visualize_skier_haptics.py [LOG_PATH] [--session SID] [--png [OUT.png]] [--at-ms MS]
+   python3 data/visualize_skier_haptics.py [LOG_PATH] --movie [OUT.mp4] [--start-ms T0 --duration-s 20] [--transparent]
+   python3 data/visualize_skier_haptics.py [LOG_PATH] --overlay-video CLIP.MOV [--movie OUT.mp4] [--overlay-pos bottom-right]
+   ```
+
 ---
 
 ## Analysis-Ready CSV Datasets (`commands.csv` & `turns.csv`)
@@ -66,7 +83,7 @@ A physical ski turn in `turns.csv` (and `analyze_steering.py` / `analyze_run_ana
 - **`commands.csv`:**
   - *Identity & Timing:* `command_id`, `session_id`, `ts_ms`, `aligned_wall_time`, `aligned_unix_s`, `time_source`
   - *Context & Modes:* `is_downhill_run`, `category`, `segment`, `run_id`, `run_tier`, `slopes_action`, `steer_mode`, `speed_mode`, `stop_btn`, `estop_mode`, `fall_mode`, `link_connected`, `rssi_dbm`, `rtt_ms`
-  - *Unpacked Inputs:* `cmd_type`, `cmd_subtype`, `cue_duration_ms`, `button_hold_ms`, `peak_x`, `mean_x`, `peak_y`, `mean_y`, `with_speed`, `with_steer`, `legacy_u`, `legacy_opposite_motor_bleed`, `fixed_pos_y_s`
+  - *Unpacked Inputs & Effective Remapping:* `cmd_type`, `cmd_subtype` (raw physical controller input), `effective_cmd_type`, `effective_cmd_subtype` (communicated signal received by the skier—e.g., `STEER` / `RIGHT` when `STOP` was repurposed for right turns while the right chest motor was unplugged on Dec 24 `Run 2`, or `NONE` / `UNPLUGGED_MOTOR` and `NONE` / `LINK_DISCONNECTED` when no haptic reached the skier), `cue_duration_ms`, `button_hold_ms`, `peak_x`, `mean_x`, `peak_y`, `mean_y`, `with_speed`, `with_steer`, `legacy_u`, `legacy_opposite_motor_bleed`, `fixed_pos_y_s`
   - *Multi-Bump Episodes:* `episode_id`, `bump_index`, `episode_bump_count`, `episode_active_ms`, `episode_span_s`, `episode_type` (`quick_bump`, `multi_2`, `multi_3plus`, `long_hold`), `is_episode_primary`
   - *GPS Kinematics & Outcomes:* `skier_alt_m`, `guide_alt_m`, `skier_speed_pre_mps`, `skier_speed_min_post_mps`, `skier_speed_delta_mps`, `guide_speed_pre_mps`, `guide_skier_dist_m`, `heading_change_2p5s_deg`, `heading_change_6s_deg`, `lateral_shift_3s_m`, `lateral_shift_6s_m`, `lateral_shift_end_plus_2p5s_m`, `matched_turn_id`, `matched_turn_dir_agrees`
   - *Quality & Filtering:* `exclude_recommended`, `is_shakedown`, `is_accidental_trigger`, `signal_validity`, `quality_flags`
@@ -80,3 +97,13 @@ A physical ski turn in `turns.csv` (and `analyze_steering.py` / `analyze_run_ana
 ```bash
 MPLCONFIGDIR=/tmp/mpl_cache python3 -m unittest discover -s data -p "test_*.py" -v
 ```
+
+7. **`timing_review.py`** — builds a web page per video clip for checking, by eye, how well the guide log lines up with
+   the video (frame stepping, mark where you see each press, reports offset and drift in ms per minute, exports CSV).
+   ```bash
+   python3 data/timing_review.py LOG_DIR --video CLIP --t0-ts-ms N --session 83
+   ```
+
+8. **`render_review_videos.py`** (+ `video_sync.py`, `mux_audio.swift`) — renders review videos from the ORIGINAL clips
+   with a simple overlay (clip times, guide/wall time, what was pressed, stick figure). `--list`, `--all`.
+   Replaces the older simulation-based overlays for timing checks; see `docs/logging-and-video-alignment.md`.

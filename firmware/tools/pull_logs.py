@@ -53,10 +53,10 @@ REC_TYPES = {
     14: "HEARTBEAT",
 }
 
-STEER_NAMES = {1: "RABBIT", 2: "SWIPE", 3: "2-ARM", 4: "PHANTOM", 5: "DYN-PAN", 6: "RABBIT2"}
+STEER_NAMES = {1: "RABBIT", 2: "SWIPE", 3: "2-ARM", 4: "PHANTOM", 5: "DYN-PAN", 6: "RABBIT2", 7: "1-SIDE"}
 STOP_BTN_NAMES = {1: "STICK_CLK", 2: "FRONT_M5"}
 ESTOP_MODE_NAMES = {1: "BOTH_BK_ON", 2: "BOTH_BK_OFF", 3: "LATCH_5S"}
-SPEED_NAMES = {1: "1-MTR_HI/LO", 2: "2-MTR_SWIPE", 3: "1-MTR_RAMP", 4: "1-MTR_PULSE"}
+SPEED_NAMES = {1: "SPLIT_HI/LO", 2: "2-MTR_SPLIT", 3: "SPLIT_RAMP", 4: "SPLIT_PULSE"}
 FALL_NAMES = {1: "OFF", 2: "IMPACT", 3: "FREEFALL", 4: "IMP+STILL", 5: "SPIN+IMP", 6: "VERT_DROP"}
 
 CFG_EVENTS = {0: "ENTER", 1: "CHANGE", 2: "SAVED", 3: "TIMEOUT"}
@@ -95,6 +95,7 @@ DEMO_EVENTS = {
     5: "REFUSED_BUSY",
 }
 ESTOP_SOURCES = {0: "DEDICATED_BTN", 1: "BOTH_BACK", 2: "STICK_FAULT"}
+POWER_OFF_EVENTS = {0: "CLEAN", 1: "AUTO_SLEEP"}
 RESET_REASONS = {
     0: "UNKNOWN",
     1: "POWERON",
@@ -428,7 +429,7 @@ def decode_records(
             dur_ms = p1 if p1 > 0 else ""
             detail = f"segments={p0}" if p0 > 0 else ""
         elif rtype == 13:  # POWER_OFF
-            subtype = "CLEAN"
+            subtype = POWER_OFF_EVENTS.get(flags, str(flags))
             detail = f"batt_pct={p0 / 10.0:.1f} batt_mv={p1} temp_c={p2 / 10.0:.1f}"
 
         events.append(
