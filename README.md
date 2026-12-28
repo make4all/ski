@@ -1,11 +1,11 @@
 # Ski Guide Controller (M5StickS3 + VibraForge)
 
-  - [`firmware/README.md`](firmware/README.md) — merged Arduino C++ **ESP-NOW** firmware (100 m range on Seeed XIAO ESP32S3 + U.FL antenna, `1-MTR PULSE` parking-sensor speed cue, Learning Walkthrough demo, link-lost siren mute, and `t01`–`t06` bench tests).
-  - [`ASSEMBLY.md`](ASSEMBLY.md) & [`docs/shirt-mounting-guide.md`](docs/shirt-mounting-guide.md) — `v17` Guide Controller Case + `v14`/`v15`/`v16` Skier VibraForge Case assembly, waterproofing, and allergy-safe shirt mounting.
+  - [`firmware/README.md`](firmware/README.md) — **active** merged Arduino C++ **ESP-NOW** firmware (100 m range on Seeed XIAO ESP32S3 + U.FL antenna, 7 steering styles including `RABBIT2` & `1-SIDE`, 4 split left-arm speed cues including `SPLIT PULSE`, Learning Walkthrough demo, link-lost siren mute, on-device LittleFS telemetry, and `t01`–`t06` bench tests).
+  - [`cases/ASSEMBLY.md`](cases/ASSEMBLY.md), [`cases/waterproof-guide-case/ASSEMBLY.md`](cases/waterproof-guide-case/ASSEMBLY.md) & [`docs/shirt-mounting-guide.md`](docs/shirt-mounting-guide.md) — `v22`–`v25` PETG Guide Controller Case (plus `v05` bolted waterproof variant), `v14`–`v17` Skier VibraForge Cases, [`cases/vca-pod/HANDOFF.md`](cases/vca-pod/HANDOFF.md) VCA big-motor pods, and allergy-safe shirt mounting.
   - **Pocket Cheat Sheets (2-page landscape PDFs, one per Stop configuration):**
     - [`docs/cheatsheet/ski_cheatsheet_stick_click_stop.pdf`](docs/cheatsheet/ski_cheatsheet_stick_click_stop.pdf) — **Stick-Click Stop** *(Default: Joystick Click = Stop, Front `M5` = E-Stop)*
     - [`docs/cheatsheet/ski_cheatsheet_front_m5_stop.pdf`](docs/cheatsheet/ski_cheatsheet_front_m5_stop.pdf) — **Front-M5 Stop** *(Front `M5` = Stop, Joystick Click = E-Stop)*
-  - The instructions below cover the legacy MicroPython BLE firmware in `code/`.
+  - **Note:** [`firmware/README.md`](firmware/README.md) documents the active C++ ESP-NOW firmware running on the Guide and Skier boards. Sections below after **Motor Wiring** document the legacy MicroPython BLE backup in `code/`.
 
 A ski guide holds an M5Stack **StickS3** with a **Joystick Hat** and **Mini Dual Button Unit** (back triggers). Moving the joystick and pressing buttons sends Bluetooth Low Energy (BLE) commands to a **VibraForge** ESP32-S3 Control Unit (QT Py ESP32-S3 or Seeed XIAO ESP32-S3) driving 5 wearable vibration motors (round LRA-X pucks) on the skier.
 
@@ -13,18 +13,21 @@ Because the StickS3 screen is hidden inside the ski case while skiing, **audio (
 
 ---
 
-## Motor Wiring (Matches `code/config.py`)
+## Motor Wiring (Active C++ ESP-NOW Firmware — Matches `firmware/libraries/SkiControl/src/ski_config.h`)
 
-Hold the VibraForge Small Control Unit face-up with the **top-right USB-C power port** at top-right (the QT Py/XIAO's left-facing USB-C is for Arduino programming only and does **not** power the motors):
+Hold the VibraForge Small Control Unit face-up with the **top-right USB-C power port (`USB1`)** at top-right (the XIAO/QT Py's left-facing USB-C is for programming/serial debug only and does **not** power the motors):
 
-- **Connector 1 (left-top, `chain: 0`):** `chest_left` (`addr 0`) → `chest_right` (`addr 1`)
-- **Connector 2 (left-bottom, `chain: 1`):** `left_arm` (`addr 0`, elbow) → `left_arm_2` (`addr 1`, wrist)
-- **Connector 3 (right-BOTTOM, `chain: 2`):** `right_arm` (`addr 0`)
+- **Connector 1 (`CN1` / `•`, left-top, `chain: 0`, XIAO `D0`):** `chest_left` (`addr 0`) → `chest_right` (`addr 1`)
+- **Connector 2 (`CN2` / `••`, left-bottom, `chain: 1`, XIAO `D1`):** `right_arm` (`addr 0`)
+- **Connector 3 (`CN3` / `•••`, right-bottom, `chain: 2`, XIAO `D2`):** `left_arm` (`addr 0`, upper/elbow, Slower) → `left_arm_2` (`addr 1`, lower/wrist, Faster); Non-Emergency Stop pulses **both** together
+- **Connector 4 (`CN4` / `••••`, right-top, `chain: 3`, XIAO `D3`):** spare (unused during skiing; buzzes only during the power-on / `BOOT` self-check sweep)
+
+*(Legacy MicroPython BLE note: the older `code/config.py` backup swapped `CN2` and `CN3` — `left_arm` on `CN2` and `right_arm` on `CN3`. Always use the table above for the C++ ESP-NOW firmware in `firmware/`.)*
 
 > **Safety checks before powering on:**
-> 1. Every round puck has a `→` arrow on its cap: **Input is on the left** (small triangle), **Output is on the right**. Reversing input/output can short the driver board.
-> 2. All 4-pin JST-SH cables must be **Pin 1→1 (STEMMA QT / Qwiic straight-through)**: fold the cable into a U-shape with both plugs pointing the same way and both silver crimp windows UP — both ends must read **Black – Red – Blue – Yellow** in the same order.
-> 3. Power the Control Unit via its **top-right USB-C port** from a USB power bank's female USB-C port (use Trickle-Charge mode if the bank auto-sleeps at low idle current).
+> 1. **Small round LRA pods (`Board_LRA v4`):** Every round puck/cap has a `→` arrow: **Input is `-X` (arrow tail / sunken input bar)**, **Output is `+X` (arrow tip)**. All 4-pin JST-SH cables between `Small_Unit v2.0` and `Board_LRA v4` pods must be **Pin `1→1` (STEMMA QT / Qwiic straight-through)**: fold the cable into a U-shape with both plugs pointing the same way and both silver crimp windows UP — both ends must read **Black – Red – Blue – Yellow** in identical order. (A `Pin 1→4` crossover cable swaps `+5V` and `GND`!)
+> 2. **Big VCA pods (`Board_VCA`, VibraForge Issue `#5`):** VCA pods have **Input on `+X`** (opposite side from small round pods, marked by the arrow tail + sunken bar on `VCA Snap/Twist Cap`). **Check the VCA PCB silkscreen first:** older `Board_VCA` PCBs (`RX GND +5V VCC` on `CN6` Input) use the pre-v4 reversed input pinout — plugging a `Pin 1→1` STEMMA QT cable into VCA Input **shorts `+5V ↔ GND`** and trips the Control Unit's `F2` (`LF200`) polyfuse at `~125 °C` (while plugging into VCA Output `CN5` won't short, it talks into `PIC_TX` so it won't buzz). Legacy `Board_VCA` units **require a labeled `Pin 1→4` flipped cable on VCA Input** (their `CN5` Output is already `Pin 1→1`).
+> 3. Power the Control Unit via its **top-right USB-C port (`USB1`)** from a USB power bank's female USB-C port (never plug both USB-C ports at once; use Trickle-Charge mode if the bank auto-sleeps at low idle current).
 
 ---
 
