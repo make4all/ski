@@ -82,8 +82,9 @@ the 5 s skier siren. **Do not build the live path until the shadow criteria belo
   10 s cooldown. Skip the burst (and count the skip) if the RAM log queue lacks room. Disabled together with the
   passive IMU logging at 90% flash.
 - **[`guide.ino`](../firmware/guide/guide.ino)**: poll the IMU at 100 Hz while mode 7 is selected (`kImuPeriodMs = 10`;
-  modes 1-6 stay at 50 Hz). Add a single-key `i` serial toggle (like `s` for the stick) that streams `IMU`, `up`
-  and the gate state at 25 Hz for a 10 second bench check of axis signs.
+  modes 1-6 stay at 50 Hz). Verify on the bench that BMI270 (`M5.In_I2C`) and the external Joystick Hat (`G8/G0`)
+  do not contend on the same hardware I2C peripheral at 100 Hz. Add a single-key `i` serial toggle (like `s` for the
+  stick) that streams `IMU`, `up` and the gate state at 25 Hz for a 10 second bench check of axis signs.
 - **[`pull_logs.py`](../firmware/tools/pull_logs.py)**: add `FALL_NAMES[7]`, decode `RecType 15` into `imu_bursts.csv`
   (de-quantized to g and deg/s), and `kFaultFallShadow`. `events.csv` and `heartbeats.csv` keep their schemas so the
   `data/*.py` scripts are unaffected.

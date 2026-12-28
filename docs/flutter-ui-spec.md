@@ -1,6 +1,6 @@
 # Ski Guide Flutter App — UI, Accessibility & Interaction Spec (v0.5)
 
-> **Exact wording, haptic patterns and pairing steps live in the [design doc](https://claude.ai/artifact/Y3WPy1E62qY8tLXmzyMFjV)** and are awaiting the skier's review. Where this spec and that doc differ, the design doc wins.
+> **Exact wording, haptic patterns and pairing steps live in the [design doc](https://claude.ai/artifact/Y3WPy1E62qY8tLXmzyMFjV)** and are awaiting the skier's review *(export into `docs/` in git once finalized)*. Where this spec and that doc differ, the design doc wins.
 >
 > **v1:** On-Command sync, settings, export, two paired phones. **v2:** Chairlift Burst, then live phone alerts. For the current StickS3 guide unit only.
 
@@ -17,14 +17,14 @@ This app will be used by **both the guide and the skier (who is DeafBlind)**, so
 2. **Haptic-First Phone Feedback (Never Audio-Only or Color-Only):**
    - Phone patterns must not feel like a different message on the skier's shirt. Current draft (IDs match the design doc):
      - **v1 — Done (H1):** 2 buzzes (S2).
-     - **v1 — Phone connected (H2):** 1 buzz (S1).
-     - **v1 — Error / refused (H3):** 3 buzzes (S3).
+     - **v1 — Phone connected (H2, app open only):** 1 buzz (S1). *Dropped for background auto-syncs on a locked phone so a quick sync never merges into a false error count.*
+     - **v1 — Error / refused (H3):** 5 buzzes (S3).
      - **v1 — Searching (H4):** 1 light tick every `2 s`.
      - **v2 — Skier link lost (H5):** 5 fast strong pulses (`100 ms ON / 60 ms OFF`), repeating after `600 ms` until the link recovers or it is dismissed.
      - **v2 — Skier link back (H6):** 1 buzz, the same as phone connected.
      - **v2 — Low battery (H7; `< 20%` / `< 10%`):** strong → medium → weak, 3 times, matching the shirt's low-battery cue.
      - **v2 — Stick / button fault (H8):** 1 long (`600 ms`), 2 short, repeated 3 times.
-   - **Locked phone (v1 and v2):** on the slopes the skier has only phone buzzes: no screen reader, Braille or sound. H4, H5, H7 and H8 apply only when the app is open. S1–S3 are counts of standard buzzes about 1 s apart, the same in a pocket or with the app open: **1** = connected (S1), **2** = done (S2), **3** = problem (S3). v2 adds link lost as 1 buzz every second for 10 s (S4). Prototype on a locked iPhone first.
+   - **Locked phone (v1 and v2):** on the slopes the skier has only phone buzzes: no screen reader, Braille or sound. H4, H5, H7 and H8 apply only when the app is open. For background auto-syncs, `S1` (connect) is omitted and the phone buzzes only the final outcome using standard buzzes about 1 s apart: **2** = done (S2), **5** = problem (S3). With the app open, **1** = connected (S1), **2** = done (S2), **5** = problem (S3). v2 adds link lost as 1 buzz every second for 10 s (S4). Prototype on a locked iPhone first.
    - **Alerts-off state (v2):** when alerts cannot be delivered, say so in the status line (`"Alerts off. Stick not connected"`).
    - v2 alerts work in **Haptic Only** mode (default-friendly for DeafBlind users) or **Haptic + Audio** mode (siren/chime routed via `AVAudioSession` playback / Bluetooth helmet speakers).
 3. **Glove-Friendly & Snow-Glare Readable:**
@@ -40,7 +40,7 @@ This app will be used by **both the guide and the skier (who is DeafBlind)**, so
 - **New phone (at home, with VoiceOver/Braille; the skier can do it alone):** choose Connect in the app, then hold the stick's large side button for `5 s` while stopped. No code to read. Up to two phones. iOS requires a tap to approve pairing. The app asks whose phone it is (skier or guide). Finish with a pocket check on the locked phone.
 - **Paired phone (on the slopes, buzzes only):** the guide or skier presses the large side button once while stopped, and again to confirm if the stick is awake. Both locked phones reconnect, sync and buzz the result. If it does not connect there is no buzz, and the stick's screen tells the guide.
 - **Stick name:** screens show the stick's name (e.g., `Primary`). Until it is named, they show the last 4 characters of its Bluetooth address (e.g., `A3F2`). The name is saved on the stick so both phones show it.
-- **Connection state:** after 1 buzz the phone is connected; after 2 it has finished and disconnected; 3 means a problem, including a dropped connection. No check gesture in v1 (iPhone 14 has no Action button).
+- **Connection state:** for background auto-syncs on a locked phone, `S1` is dropped — **2 buzzes** means synced and disconnected, and **5 buzzes** means a problem (including a dropped connection before sync finishes). With the app open, **1** = connected, **2** = done, **5** = problem. No check gesture in v1 (iPhone 14 has no Action button).
 - **Two phones:** both can be connected at once and both can change settings. The latest save wins, and the other phone shows the change.
 
 ---
@@ -57,6 +57,7 @@ This app will be used by **both the guide and the skier (who is DeafBlind)**, so
 |  |  Skier Link:    Asleep (ESP-NOW)   |  |
 |  |  Active Mode:   RABBIT2, FRONT M5, |  |
 |  |                 2-MTR SPLIT        |  |
+|  |  Fall:          Logging only       |  |  <- Always explicit while SKI+FALL is silent
 |  +------------------------------------+  |
 |                                          |
 |  +------------------------------------+  |

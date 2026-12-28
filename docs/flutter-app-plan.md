@@ -15,7 +15,7 @@
 - Logs may be deleted from the stick once the **skier's** phone has them. If space runs out, the oldest go first.
 - The skier pairs on their own, at home, with a 32-cell Braille display (contracted Braille). No Braille display on the slopes or in the lodge.
 - Pairing uses no code; the short pairing-window risk is accepted.
-- The 1/2/3 buzz counts are used both in a pocket and with the app open.
+- The 1/2/5 buzz counts are used with the app open; background auto-syncs on a locked phone drop the connect buzz and buzz only the outcome (**2** = done, **5** = problem).
 - With no phone available, the stick uses its last saved settings. There is no on-stick settings menu once Setup Mode is removed.
 
 **Still to test:**
@@ -30,7 +30,7 @@ Build an **iOS-first** (Android-ready) **Flutter companion app** for the M5Stick
 3. **Offloads data logging to the phone** using the exact existing **24-byte `LogRecord` binary schema** ([`firmware/libraries/SkiControl/src/ski_telemetry.h`](../firmware/libraries/SkiControl/src/ski_telemetry.h)) so all existing Python analysis & Slopes alignment scripts (`firmware/tools/pull_logs.py`, `data/align_slopes.py`, `data/export_clean_tables.py`) work seamlessly.
 4. **Adds granular logging & battery settings:** toggle individual logging streams (including IMU logging), and choose **On-Command / Daily Download** or **Off** in v1. v2 adds **Chairlift / Auto-Sleep Burst Sync**, then **Smart Continuous** with phone alerts (disconnect, low battery).
 5. **Fully accessible for DeafBlind users (VoiceOver + Braille Display & TalkBack):** designed from day one so the skier can install and independently operate every screen using a screen reader, refreshable Braille display, and distinct iPhone haptic alert patterns (never relying on audio-only or color-only cues).
-6. **Frees StickS3 Flash:** once the app can change every setting (end of Phase 1), removes the 5-step spoken Setup Mode and its ~28 setup voice WAVs from `voice_clips.h` (keeping speaker tones + `battery_low.wav`), freeing ~1 MB of Flash for NimBLE + LittleFS buffering.
+6. **Frees StickS3 Flash & expands LittleFS:** once the app can change every setting (end of Phase 1), removes the 5-step spoken Setup Mode and its ~28 setup voice WAVs from `voice_clips.h` (keeping speaker tones + `battery_low.wav`), freeing ~1 MB of app flash, and **updates the ESP32-S3 partition table** so that space actually expands the LittleFS partition (e.g., from 1.5 MB to 2.5–3 MB) for full-day logs + `SKI+FALL` IMU bursts.
 7. **Leaves phone-side GPS/run logging to Slopes** for now (automatic BLE `TIME_SYNC` keeps StickS3 timestamps tightly aligned with Slopes exports), and **defers phone-side fall detection** until real fall data is collected to guide the algorithm.
 8. **Locks in the Dec 26 end-of-day control mode** as the firmware and app default, except fall detection, which moves to `SKI+FALL` (§2).
 
@@ -123,8 +123,8 @@ No new physical buttons are added. Side `BtnB` changes from 5-step Setup Mode to
 
 **Two situations:**
 - **First pairing (at home, with VoiceOver/Braille; the skier can do it alone):** once per phone and stick, including the spare stick. iOS requires a tap to approve pairing, so this cannot be done by buzzes alone. The app asks whose phone it is (skier or guide), then ends with a pocket check on a locked phone.
-- **Reconnecting (on the slopes, buzzes only):** the guide or skier presses `BtnB` while stopped. Both locked phones reconnect through a pending CoreBluetooth connection, sync and disconnect by themselves. The skier feels a count of standard notification buzzes: **1** = connected, **2** = sync finished, **3** = problem.
-- **Knowing the state without asking:** after 1 buzz the phone is connected; after 2 it has finished and disconnected; 3 also covers a connection that drops before the sync finishes. Both phones are iPhone 14s, which have no Action button. Back Tap could be tried later, but may trigger by accident in a pocket.
+- **Reconnecting (on the slopes, buzzes only):** the guide or skier presses `BtnB` while stopped. Both locked phones reconnect through a pending CoreBluetooth connection, sync and disconnect by themselves. Background auto-syncs skip the connect buzz (`S1`) so a quick sync can never merge into a false error count; the skier feels only the final outcome: **2** = sync finished (`S2`), **5** = problem (`S3`).
+- **Knowing the state without asking:** for a background auto-sync, **2 buzzes** means synced and disconnected, and **5 buzzes** means a problem (including a dropped connection before sync finishes). With the app open, **1 buzz** = connected, **2** = done, **5** = problem. Both phones are iPhone 14s, which have no Action button. Back Tap could be tried later, but may trigger by accident in a pocket.
 - **No buzz** means the phone did not connect. The phone cannot detect that, so the StickS3 screen shows the guide which phones connected. Skiing never depends on the phone.
 
 **Safety guarantee:** Connecting or disconnecting the phone **never** triggers the skier's 2 s link-lost alarm, and never delays steering/Stop/E-Stop beyond the abort limit in §3.
@@ -186,13 +186,14 @@ Use **NimBLE-Arduino** on the StickS3 with a single custom GATT service:
 | `STATUS` | Read, Notify | Compact struct (~20 B): `fw_tag`, `session_id`, `batt_pct`, `batt_mv`, `temp_c`, `skier_linked`, `sleeping`, `flash_used_bytes`, `flash_total_bytes`, `log_records_pending`, `settings_locked`. |
 | `CONFIG` | Read, Write, Notify | Versioned struct (~16 B): control modes + `log_mode` (0=off, 1=on-command, 2=chairlift-burst, 3=smart-continuous) + `log_flags` bitmask (IMU, commands, heartbeats) + `hb_interval_s` + `auto_clear`. StickS3 validates, refuses control changes when locked or not stopped (§6.2), saves to NVS, applies, and logs `RecType::kConfig`. |
 | `ALERT` (v2) | Notify | Instant 4-byte alert push during `Smart Continuous` mode: `[u8 alert_type (1=link_lost, 2=link_restored, 3=low_batt, 4=stick_fault, 5=fall_detected), u8 severity, u16 detail]` so the phone fires immediate haptic + audio alarms without waiting for a batched log frame. |
-| `COMMAND` | Write, Notify (ACK) | `0x01 SYNC_TIME(i32 epoch_s, i32 tz_s, u16 ms)` · `0x02 DUMP_START(u32 byte_offset)` · `0x03 DUMP_ABORT` · `0x04 CLEAR_LOGS(u32 verified_bytes, u32 crc32)` · `0x05 START_DEMO` · `0x06 SIMULATE_LINK_LOSS`. |
-| `LOG_DATA` | Notify | Framed chunks: `[u8 kind (1=live, 2=bulk), u16 seq, u8 rec_count, N × 24B LogRecord]`. Bulk dump ends with a `DUMP_END` frame carrying `[u32 total_bytes, u32 crc32]`. |
+| `COMMAND` | Write, Notify (ACK) | `0x01 SYNC_TIME(i32 epoch_s, i32 tz_s, u16 ms)` · `0x02 LIST_FILES` *(returns closed `file_id`s + sizes + per-role sync flags)* · `0x03 DUMP_START(u16 file_id, u32 byte_offset)` · `0x04 DUMP_ABORT` · `0x05 CLEAR_LOGS(u16 file_id, u32 verified_bytes, u32 crc32)` · `0x06 START_DEMO` · `0x07 SIMULATE_LINK_LOSS`. |
+| `LOG_DATA` | Notify | Framed chunks: `[u8 kind (1=live, 2=bulk), u16 seq, u8 rec_count, N × 24B LogRecord]`. Bulk dump ends with a `DUMP_END` frame carrying `[u16 file_id, u32 total_bytes, u32 crc32]`. |
 
 ### Throughput & Reliability
 - Heavy ski day (~15,000 records = ~360 KB): **~10–18 s** over BLE at typical iOS throughput (~20–40 KB/s).
 - Full 1.5 MB flash: **~40–75 s**, with resume-from-`byte_offset` if interrupted.
-- **No records lost between download and clear:** `DUMP_START` flushes and closes the current log file and starts a new one. Only closed files are downloaded, and `CLEAR_LOGS` deletes a closed file only when its size and `crc32` match. Records written since stay in the new file.
+- **No records lost or raced between two phones:** `LIST_FILES` (or a first `DUMP_START` when the active log is non-empty) flushes and closes the current log file into a numbered `file_id` and opens a new active file. Only closed files are downloaded, and `CLEAR_LOGS(file_id, verified_bytes, crc32)` deletes a closed file only when its size and `crc32` match, the request comes from the **skier's** phone, and **no other connected phone has an active dump reading that `file_id`**.
+- **Serialized bulk downloads:** when both phones connect at once on `BtnB`, the StickS3 streams one bulk `LOG_DATA` dump at a time (**skier's phone first**, then guide's phone) so two concurrent dumps never halve BLE throughput or blow iOS's background execution window.
 - **Demo and simulated link loss need ESP-NOW,** which is off while the phone is connected in v1. On either command the stick ACKs, disconnects the phone, resumes ESP-NOW and then runs it. The phone reconnects with a `BtnB` press.
 - The times above assume a fast connection interval. Smart Continuous uses `100–200 ms`, so request a faster one before a bulk download.
 
@@ -217,14 +218,14 @@ Save and share **one `.zip` bundle per session/day** (e.g., `ski_A3F2_2026-12-26
 
 ## 9. Accessibility & UI Specification
 
-Full screen wireframes, DeafBlind accessibility requirements (iOS VoiceOver, refreshable Braille displays, TalkBack, `CoreHaptics` alert patterns, `MergeSemantics`, Dynamic Type, persistent status lines), and interaction details are documented in [`docs/flutter-ui-spec.md`](flutter-ui-spec.md). Exact Braille wording, haptic patterns and pairing steps are drafted in the [design doc](https://claude.ai/artifact/Y3WPy1E62qY8tLXmzyMFjV), which wins where the two differ.
+Full screen wireframes, DeafBlind accessibility requirements (iOS VoiceOver, refreshable Braille displays, TalkBack, `CoreHaptics` alert patterns, `MergeSemantics`, Dynamic Type, persistent status lines), and interaction details are documented in [`docs/flutter-ui-spec.md`](flutter-ui-spec.md). Exact Braille wording, haptic patterns and pairing steps are drafted in the [design doc](https://claude.ai/artifact/Y3WPy1E62qY8tLXmzyMFjV), which wins where the two differ *(once the skier finishes reviewing it, export it into `docs/` in this repo so the source of truth lives in git)*.
 
 ---
 
 ## 10. Implementation Phases
 
 - **Phase 0 — Locked-iPhone Prototype, Firmware Defaults & NimBLE Integration:**
-  - **First, a locked-iPhone prototype:** background reconnect after hours in a pocket, buzz counts that can be told apart through ski clothes, Focus/Silent mode, force-quit, and restart before first unlock. The v1 slopes flow depends on this.
+  - **First, a locked-iPhone prototype:** background reconnect after hours in a pocket, **a real 500 KB–1 MB bulk transfer + resume-from-`byte_offset` across iOS background suspension**, buzz counts (**2** = done, **5** = problem) verified against iOS's default notification vibration pattern through ski clothes, Focus/Silent mode, force-quit, and restart before first unlock. The v1 slopes flow depends on this.
   - Update `ski_config.h` defaults to Dec 26 values (`RABBIT2`, `FRONT_M5`, `BOTH_BK_ON`, `2-MTR_SPLIT`) with one-time NVS schema migration (`cfg_ver = 2`). Set fall detection to `7` (`SKI+FALL`) once it is implemented, following [`fall-detection-plan.md`](fall-detection-plan.md); until then leave it unchanged.
   - **Keep Setup Mode for now.** Move its entry so it does not clash with the new `BtnB` actions during development.
   - Add the bonded NimBLE GATT service (`STATUS`, `CONFIG`, `COMMAND`, `LOG_DATA`), stopped-only and lock checks, log file rotation, and granular logging toggles in `ski_telemetry.h`.
@@ -236,7 +237,7 @@ Full screen wireframes, DeafBlind accessibility requirements (iOS VoiceOver, ref
   - Slopes reconnect: `UIBackgroundModes: bluetooth-central`, CoreBluetooth state restoration, automatic sync, and buzz-count notifications.
   - Diagnostics sheet (skier demo, simulate link loss).
   - Update `pull_logs.py` for millisecond time sync. The Dart decoder must also handle `kImuBurst` and `kFaultFallShadow`, and keep unknown record types in `ski_log.bin` rather than dropping them.
-  - **Then** remove the 5-step Setup Mode & setup WAVs, once the app can change every setting.
+  - **Then** remove the 5-step Setup Mode & setup WAVs, once the app can change every setting, and update the ESP32-S3 partition table (`partitions.csv`) to expand LittleFS (e.g., to 2.5–3 MB).
 - **Phase 2 — Chairlift Burst, then Live Alerts (v2):**
   - Extend the Phase 0 locked-iPhone results to live alerts.
   - Chairlift Burst: reuse the v1 background reconnect, triggered by auto-sleep instead of `BtnB`.
