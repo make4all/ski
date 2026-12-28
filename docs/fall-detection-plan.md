@@ -1,4 +1,4 @@
-# Implementation Plan: Fast-Latency Guide Fall & Moving-Drop Detector (`SKI+DROP`)
+# Implementation Plan: Guide Fall Detector (`SKI+FALL`, shadow mode first)
 
 ## Summary of Field Data Findings (Dec 23, 24 & 26, 2026)
 
@@ -13,88 +13,128 @@
 
 ---
 
-## Design Constraints Locked In
-
-1. **Controller & Lanyard Geometry (90° Orthogonal Gravity Separation):**
-   - On the M5StickS3 (`M5Unified` canonical frame in portrait `setRotation(0)`), `+Z` points out of the screen/joystick face, `+X` points right (toward `BtnB`), and `±Y` runs along the stick's long axis (top JoyStick Hat ↔ bottom USB-C port).
-   - **Held while skiing (roughly horizontal, screen/joystick up):** tracked gravity vector `up` sits near **`+Z`** (`up.z >= 0.60`, within `~53°` of horizontal; longitudinal `|up.y|` small).
-   - **Hanging on wrist strap (attached at bottom USB-C end):** controller hangs **vertically nose-down** (USB-C end up, JoyStick Hat down), rotating `up` ~90° onto the longitudinal **`Y` axis** (`|up.y| >= 0.78` and `up.z <= 0.45`). *(We use `|up.y|` + `up.z` so detection is invariant to `±Y` sign, and verify exact sign via live USB serial IMU readout.)*
-   - **Body wipeout posture:** torso + held controller tip sideways, face-down, or inverted (`up.z < 0.38`, `> 68°` from screen-up horizontal) or tumble through `>= 140°` net 3D rotation.
-2. **Latency Budget (`<= 250 ms` Pre-Warn at `25+ mph` / `11.2+ m/s`):**
-   - At `25 mph`, `250 ms` is `2.8 m` (`9 ft`). Long `1–2.5 s` post-event stillness windows are eliminated.
-   - Stationary-drop rejection is done **before and during** the drop (horizontal-skiing chatter gate + recent `-1.25..-0.50 s` chatter check + dangling-lanyard disarm latch), so **Moving Drop** fires its `250 ms` guide pre-warn **immediately at tether snap** and alerts the skier `250 ms` later unless cancelled via `STOP`.
-   - **Body Fall** confirms persistent loss of horizontal posture / multi-axis tumble over a fast **`350 ms`** window after a `>= 2.35 g` + tumble onset, then plays the **`250 ms`** guide pre-warn (`~0.6 s` total from impact to skier siren).
-3. **Setup Mode Step 5 (`Mode 7 = SKI+DROP`):**
-   - `packModes()` in [`ski_telemetry.h`](../firmware/libraries/SkiControl/src/ski_telemetry.h) allocates 3 bits (`0..7`) for `fall_mode`, with `1..6` currently used. Adding **`7 = SKI+DROP` (`kFallSkiGuide = 7`)** preserves 100% backward compatibility with all Dec 23–26 `ski_log.bin` files while adding the unified detector to Step 5 alongside `1..6`.
+> **Revision (2026-12-28): simplified.** The first version of this plan had two detection paths and about 35 tuned
+> constants, fitted to one real fall, one hard stop and a set of lanyard false alarms. With a single real fall, every
+> threshold is a guess, and tests written from the same scenarios only show the code follows the plan, not that the
+> thresholds hold on snow. This version keeps the smallest detector that explains the field cases, ships it **silent**
+> (logging what it would have done), and adds the IMU burst recorder so the thresholds can be checked against real runs
+> before any alarm is enabled. Nothing from the first version was implemented; this is the plan from scratch.
 
 ---
 
-## Detector State Machine & Signal Flow
+## Principles
 
-```mermaid
-flowchart TD
-    IMU["100 Hz BMI270 (accel, gyro) + Control Context"] --> UP["Gyro-Propagated 3D Gravity Tracker (up_)"]
-    UP --> LATCH["Dangling-Lanyard Latch: |up.y| >= 0.78 & up.z <= 0.45 -> Disarm Drop Until Horizontal Re-Grip (>= 1.0 s) or Command"]
-    UP --> SKI["250 ms Bucket Skiing Estimator (-3.0 s .. -0.5 s): Horizontal Grip (mean up.z >= 0.55) + Continuous Snow Chatter (std |a| >= 0.08 g) + Bounded Gyro RMS (<= 260 dps)"]
-    SKI --> GATE["was_horizontal_skiing: >= 7/10 buckets active AND >= 2/3 recent buckets (-1.25..-0.50 s) active"]
+1. **One real fall is not a training set.** Treat every threshold as a hypothesis. Prefer fewer numbers over more.
+2. **Collect data first.** The detector runs in shadow mode (logs, never sounds) until logged bursts show it behaves.
+3. **Leave modes 1-6 alone.** They keep their current behaviour and settings.
+4. **Only add machinery that a logged failure demands.** Anything not justified by field data goes in the deferred list below.
 
-    GATE --> PATH_A["Path A (Moving Handle Drop): Freefall |a| < 0.45 g (>= 60 ms) -> Tether Snap |a| >= 3.0 g & |gyro| >= 300 dps within 900 ms (suppressed 10 s after intentional STOP/E-STOP)"]
-    GATE --> PATH_B["Path B (Guide Body Wipeout): Onset |a| >= 2.35 g + Tumble (|gyro| >= 240 dps or >= 95 deg in 600 ms) -> 350 ms Loss of Horizontal Grip (up.z < 0.38 or >= 150 deg tumble, no STEER)"]
+## Detector (mode 7 = `SKI+FALL`): skiing gate, then impact, then loss of posture
 
-    PATH_A --> PRE["250 ms Guide Speaker Pre-Warn Chirp (Cancel if STOP pressed or calm horizontal grip restored)"]
-    PATH_B --> PRE
-    PRE --> SIREN["5 s Skier Emergency Full-Body Siren + Guide Fall Warble"]
-```
+Controller geometry (M5StickS3, portrait `setRotation(0)`): `+Z` out of the screen, `+X` right, `Y` along the long axis.
+Held while skiing the controller is roughly horizontal with the screen up, so the tracked gravity vector `up` has
+`up.z` near `+1`. (Axis signs to be confirmed on the bench with the serial `i` stream below.)
 
-### How Each Case Behaves Under `SKI+DROP`
+1. **Skiing gate** (`was_skiing`): in 250 ms buckets, a bucket counts when mean `up.z >= 0.55` (horizontal grip) **and**
+   the standard deviation of `|a|` is `>= 0.08 g` (snow chatter). `was_skiing` is true when at least **7 of the 10 buckets
+   covering the period from 3.0 s to 0.5 s ago** count. The newest 0.5 s is excluded so the fall itself cannot arm
+   the gate. A controller dangling on the strap (`up` along `Y`, `up.z` low), a chairlift ride (no chatter), standing
+   still and "just braked to a stop" (the quiet buckets push the count under 7) all fail the gate by construction.
+2. **Onset**: `|a| >= 2.35 g` while `was_skiing`.
+3. **Confirm**: 350 ms after onset the smoothed `up.z` is still `< 0.38` (the controller is sideways, face-down or
+   inverted and has not come back), and the guide did not steer during the window. Otherwise discard.
+4. **Output**: see "Shadow mode" below.
 
-| Case | Path A (Moving Drop) | Path B (Body Wipeout) | Outcome |
-|---|---|---|---|
-| **1. Run 8 Powder Fall (`2.54 g`, `286 -> 1023 °/s`, `8.4 m/s`)** | No `< 0.45 g` freefall | `was_horizontal_skiing` = true → `2.45–2.55 g` + `286 °/s` onset → torso/hand tips off horizontal (`up.z < 0.38`) & tumbles without steering for `350 ms` | **Fires** (`350 ms` confirm + `250 ms` pre-warn = `~0.6 s`) |
-| **2. Race 4 Hard Stop (`3.23–4.28 g`, `389 °/s`, `10.5 m/s`) & `37` Ski Bumps** | Hand holds controller → no `>= 60 ms` `< 0.45 g` freefall | Ski bumps stay horizontal (`up.z >= 0.60`); upright hockey stop has coherent braking load without sideways/inverted tumble & returns upright (or follows `STOP`/`E-STOP`) | **Rejected** (`0` false alarms) |
-| **3A. `137` Stationary / Lift / Just-Stopped Drops** | `130` rejected by `was_horizontal_skiing` + `Dangling-Lanyard Latch`; `7` post-stop drops (`1.5–4.5 s` after braking) rejected by recent `-1.25..-0.50 s` chatter decay + `10 s` `STOP`/`E-STOP` pause cooldown | Rejected by `was_horizontal_skiing` = false (and `Path A` freefall vetoes `Path B` when stationary) | **Rejected** |
-| **3B. Handle Drop While Skiing (`25+ mph`)** | `was_horizontal_skiing` = true at freefall start → `< 0.45 g` (`>= 60 ms`) → `>= 3.0 g` + `>= 300 °/s` tether snap & vertical whip | Handled by Path A immediately | **Fires** (`0 ms` confirm + `250 ms` pre-warn = **`0.25 s`**) |
+Gravity tracker: gyro-propagated `up`, pulled toward the accelerometer direction whenever `|a|` is within 0.25 g of 1 g
+(about 800 ms time constant). `vertical_drop` (mode 6) keeps its own copy; do not refactor it.
 
----
+That is **seven numbers**: `0.55`, `0.08 g`, `7/10`, `2.35 g`, `350 ms`, `0.38`, and the tracker constant.
 
-## Planned File Changes
+### What each field case should do
 
-### 1. Core Fall & Moving-Drop Engine (Pure C++17, Host-Testable)
-- **[`firmware/libraries/SkiControl/src/ski_config.h`](../firmware/libraries/SkiControl/src/ski_config.h)**
-  - Bump IMU active poll period from `20 ms` (`50 Hz`) to **`10 ms` (`100 Hz`)** (`kImuPeriodMs = 10` in `guide.ino`) for sharper freefall/impact/gyro integration.
-  - Add `kFallPreWarnMs = 250` and `SKI+DROP` (`Mode 7`) tuning constants: `kFallSkiChatStdMinG = 0.08f`, `kFallSkiHorizMinUpZ = 0.55f`, `kFallSkiGyroRmsMaxDps = 260.0f`, `kFallSkiRecentBuckets = 3`, `kFallSkiMinRecentActive = 2`, `kFallDanglingMinAbsUpY = 0.78f`, `kFallDanglingMaxUpZ = 0.45f`, `kFallRegripHoldMs = 1000`, `kFallStopSuppressDropMs = 10000`, `kFallWipeoutImpactG = 2.35f`, `kFallWipeoutGyroDps = 240.0f`, `kFallWipeoutConfirmMs = 350`, `kFallWipeoutMaxUpZ = 0.38f`.
-- **[`firmware/libraries/SkiControl/src/ski_falls.h`](../firmware/libraries/SkiControl/src/ski_falls.h)**
-  - Add `kFallSkiGuide = 7` to `FallMode`.
-  - Add continuous 3D gravity estimator `updateUpVector(accel, gyro, dt_s)` shared across modes.
-  - Replace the single-sample peak `recordMotion()` ring with a `250 ms` bucket summary ring (`16` buckets = `4.0 s`) storing per-bucket sample count, `accel_std_g`, `gyro_rms_dps`, and `mean_up_z`, plus `wasHorizontalSkiing()` (`-3.0..-0.5 s` + recent `-1.25..-0.50 s` check) and `dangling_latched_` state.
-  - Accept optional control context `notifyControl(bool steer_or_faster, bool stop_or_estop, uint32_t now_ms)` so intentional `STOP`/`E-STOP` pauses suppress lanyard-drop false alarms for `10 s` (cleared immediately on the next `STEER` or `FASTER`), and intentional control input clears `dangling_latched_`.
-  - Add `preWarnActive()` alongside `alarmActive()` (`update()` transitions `Idle -> PreWarn (250 ms) -> Alarm (5000 ms)`), with `cancel()` clearing both `PreWarn` and `Alarm`.
-- **[`firmware/libraries/SkiControl/src/ski_plan_engine.h`](../firmware/libraries/SkiControl/src/ski_plan_engine.h)**
-  - Raise `kNumFallModes` from `6` to **`7`** and return `"SKI+DROP"` for `fallModeLabel(7)`.
+| Case | Behaviour | Confidence |
+|---|---|---|
+| Run 8 powder fall (`2.54 g`, `286 -> 1023 deg/s`, `8.4 m/s`) | Gate true, onset at `>= 2.35 g`, controller tumbles away from horizontal, confirm at `+350 ms`: **fires** | One real example; the design target |
+| Race 4 hard stop (`3.23 g`, `389 deg/s` arm upswing; `2.54 g`, `236 deg/s` braking) | Onset fires on the upswing. It is rejected only if the controller is back above `up.z = 0.38` at `+350 ms` | **Unverified.** This is the main risk: it depends on how far the arm tilts the controller. The burst recorder is how we find out |
+| 37 ski bumps up to `4.46 g` | Onset fires, posture stays horizontal: rejected | Plausible |
+| 137 `FALL_START` from modes 1-6 (stationary, lift, post-brake lanyard drops) | Fail the gate: rejected | Plausible. Real logs will confirm |
 
-### 2. Black-Box 6-Axis IMU Burst Recorder & Guide Audio/Serial Integration
-- **[`firmware/libraries/SkiControl/src/ski_telemetry.h`](../firmware/libraries/SkiControl/src/ski_telemetry.h)**
-  - Add `RecType::kImuBurst = 15` (fits inside the existing 24-byte `LogRecord` with zero format breakage: each record packs `2` `50 Hz` 6-axis samples `[ax, ay, az, gx, gy, gz]` + detector state bits `[skiing, dangling, prewarn, alarm]`).
-  - Maintain a tiny RAM circular buffer (`100` samples at `50 Hz` = `2.0 s` pre-trigger, `~1.4 KB` RAM) and capture `-1.5 s .. +1.5 s` (`75` records = `1.8 KB`) whenever `FALL_START`, pre-warn cancel, or `HIGH_G_IMPACT >= 2.35 g` while moving occurs (`10 s` cooldown; auto-disabled alongside passive IMU at `>= 90%` flash full).
-  - Log `kFaultFallPreWarnCancel` when a `250 ms` pre-warn is cancelled by `STOP` or horizontal recovery so field logs show near-misses clearly.
-- **[`firmware/guide/guide.ino`](../firmware/guide/guide.ino)**
-  - Poll IMU at `100 Hz` (`kImuPeriodMs = 10`) when fall detection is active.
-  - Pass control state (`steer/faster` vs `stop/estop`) into `fallAlarm.notifyControl(...)`.
-  - Play a distinct crisp `250 ms` `playFallPreWarn(now)` chirp (`2800 -> 3400 Hz` double-pip) on `preWarnActive()` rising edge **before** `falling` asserts `applyEmergencySiren` to the skier; allow `STOP` click during either `preWarnActive()` or `falling` to cancel immediately before/during skier buzz.
-  - Add `'i'` single-key USB serial toggle (alongside `'s'` for `STICK`) streaming `IMU` + `up` + `skiing/dangling` state at `25 Hz` for 10-second bench verification of axis signs and drop thresholds.
-  - Update Step 5 Setup screen spacing (`7` rows, `18 px` pitch, matching Step 1's 7-row layout in `renderSetup()`).
-- **[`code/voice/fall_7.wav`](../code/voice/) & [`firmware/guide/voice_clips.h`](../firmware/guide/voice_clips.h)**
-  - Synthesize `fall_7.wav` (*"Ski fall and drop"*) matching existing 16 kHz mono PCM WAV format and regenerate `voice_clips.h` via `make -C firmware voices`.
+## Shadow mode (the default for mode 7)
 
-### 3. Log Decoder, Legacy Python Parity, Docs & Tests
-- **[`firmware/tools/pull_logs.py`](../firmware/tools/pull_logs.py)**
-  - Add `FALL_NAMES[7] = "SKI+DROP"` and decode `RecType 15` (`IMU_BURST`) into an optional `imu_bursts.csv` file when present (keeping `events.csv` and `heartbeats.csv` schemas untouched for existing `data/*.py` scripts).
-- **[`code/falls.py`](../code/falls.py) & [`docs/fall-detection.md`](fall-detection.md)**
-  - Mirror `SkiGuideFallDetector` (`"ski_guide"`) in `code/falls.py` so Python laptop simulations & tests share identical physics, and document Mode 7 in `docs/fall-detection.md`.
-- **[`firmware/tests/host/test_ski_control.cpp`](../firmware/tests/host/test_ski_control.cpp)**
-  - Add deterministic 100 Hz C++ unit tests verifying:
-    1. **Simulated Run 8 soft-powder wipeout (`2.48 g` + `280 °/s` + sideways/inverted tip, no freefall)** → fires `PreWarn` at `~350 ms`, `Alarm` at `~600 ms`.
-    2. **Simulated Race 4 hard hockey stop (`3.4 g` arm swing + `4.2 g` braking load, staying upright/returning horizontal, plus `3.2 g` moving ski bumps)** → `0` pre-warns, `0` alarms.
-    3. **Moving lanyard drop while skiing horizontally (`< 0.40 g` `80 ms` → `3.8 g` + `700 °/s` whip into vertical `Y` hang)** → fires `PreWarn` immediately (`0 ms` post-snap), `Alarm` at `+250 ms`; clicking `STOP` at `+120 ms` cancels before skier buzzes.
-    4. **Stationary gear-adjustment drop, dangling pendulum repeat swings (`5×`), chairlift ride drop, and "brake-to-stop then drop `1.5 s` later"** → `0` alarms.
-  - Compile both `make -C firmware test` and `make -C firmware compile T=guide` to verify flash/RAM budgets and zero warnings.
+`kFallSkiLive = false` in [`ski_config.h`](../firmware/libraries/SkiControl/src/ski_config.h). When a confirm passes, the
+detector does **not** sound the guide or siren the skier. It logs a new fault `kFaultFallShadow` (`p0` = peak `|a|` in
+mg, `p1` = onset-to-confirm ms, `p2` = smoothed `up.z` x 1000) and triggers an IMU burst. Setup Step 5 still offers
+`SKI+FALL`; the label tells the user it is currently silent.
+
+Going live later is one more constant (`kFallPreWarnMs`, default 250) plus a guide-only chirp that STOP cancels before
+the 5 s skier siren. **Do not build the live path until the shadow criteria below are met.**
+
+## IMU burst recorder (the part that makes the thresholds checkable)
+
+- **[`ski_telemetry.h`](../firmware/libraries/SkiControl/src/ski_telemetry.h)**: add `RecType::kImuBurst = 15`. Each record is
+  24 bytes with a 12-byte payload, so it carries **two 50 Hz samples as 12 signed bytes**: accel at `1/16 g` per step
+  (range about +/-8 g), gyro at `16 deg/s` per step (range +/-2000 deg/s). `flags` = detector state bits
+  (`skiing`, `shadow_onset`, `shadow_fired`) + trigger cause; `aux` = index of the first sample relative to the trigger.
+  The `0.08 g` chatter threshold is only coarsely resolved at `1/16 g`; if that matters in review, widen the payload
+  rather than the threshold.
+- RAM ring of 75 samples (1.5 s at 50 Hz, about 0.9 KB). On a trigger, write `-1.5 s .. +1.5 s` (about 75 records,
+  1.8 KB). Triggers: shadow fire, `FALL_START` from any mode, and `HIGH_G_IMPACT >= 2.35 g` while `was_skiing`.
+  10 s cooldown. Skip the burst (and count the skip) if the RAM log queue lacks room. Disabled together with the
+  passive IMU logging at 90% flash.
+- **[`guide.ino`](../firmware/guide/guide.ino)**: poll the IMU at 100 Hz while mode 7 is selected (`kImuPeriodMs = 10`;
+  modes 1-6 stay at 50 Hz). Add a single-key `i` serial toggle (like `s` for the stick) that streams `IMU`, `up`
+  and the gate state at 25 Hz for a 10 second bench check of axis signs.
+- **[`pull_logs.py`](../firmware/tools/pull_logs.py)**: add `FALL_NAMES[7]`, decode `RecType 15` into `imu_bursts.csv`
+  (de-quantized to g and deg/s), and `kFaultFallShadow`. `events.csv` and `heartbeats.csv` keep their schemas so the
+  `data/*.py` scripts are unaffected.
+
+## When to turn it on (criteria for leaving shadow mode)
+
+Replay every logged burst through the detector offline (`code/falls.py` gets a mirror of the same detector so the
+laptop and the firmware share one definition). Enable the alarm only when:
+
+1. A **full day or more of skiing**, including hard stops and bumps, produces **zero** shadow fires on non-falls.
+2. It fires on **every real or deliberately staged fall** we have a burst for (staged soft-snow falls count).
+3. The Race 4 hard stop burst (or an equivalent) is rejected with a margin, not by a hair.
+
+If a criterion fails, adjust one number, replay the same bursts, and repeat. Never retune on a single event.
+
+## Deferred (not built; add only if the logs show the failure)
+
+- **Moving handle drop (weightless, then tether snap).** No real example exists. All 137 field false alarms were
+  lanyard swings the skiing gate already rejects. Revisit if a drop while skiing is ever logged.
+- **Dangling-lanyard latch, STOP/E-STOP suppression window, calm-grip cancel, tumble-angle onset, gyro-RMS bound on the
+  gate, the "recent 1.25 .. 0.5 s" check.** These patch problems of the old modes; the simple gate may not need them.
+- **Pre-warn state machine and guide chirp** (live path, see above).
+- **`fall_7.wav` voice clip.** The Setup Step 5 voice reads `fall_N`; add the clip when mode 7 is first offered
+  (16 kHz mono PCM, `make -C firmware voices`).
+- **Machine learning.** Needs many labelled falls; we have one.
+
+## Planned file changes
+
+| File | Change |
+|---|---|
+| `firmware/libraries/SkiControl/src/ski_config.h` | the seven constants, `kFallSkiLive = false`, mode 7 in the step-5 comment |
+| `firmware/libraries/SkiControl/src/ski_falls.h` | `kFallSkiGuide = 7`; gravity tracker, bucket ring, gate, onset/confirm; no changes to modes 1-6 |
+| `firmware/libraries/SkiControl/src/ski_plan_engine.h` | `kNumFallModes = 7`, label `"SKI+FALL"` |
+| `firmware/libraries/SkiControl/src/ski_telemetry.h` | `RecType::kImuBurst = 15`, `kFaultFallShadow`, burst ring and writer |
+| `firmware/guide/guide.ino` | 100 Hz IMU poll in mode 7, shadow logging, `i` serial toggle, step-5 spacing for 7 rows |
+| `firmware/tools/pull_logs.py` | decode mode 7, burst and shadow records |
+| `code/falls.py` and [`fall-detection.md`](fall-detection.md) | mirror the detector; document mode 7 and the shadow criteria |
+| `firmware/tests/host/test_ski_control.cpp` | see below |
+
+## Tests (host, 100 Hz synthetic IMU)
+
+Keep these few and say plainly what they do and do not show. They verify the code does what this plan says. They do not
+validate the thresholds, because the inputs are our own simulation of the same cases.
+
+1. **Powder wipeout** (`2.5 g` impact, tumbling away from horizontal, no weightlessness): shadow fire at about `+350 ms`.
+2. **Hard stop and bumps** (arm tilts to about 45 degrees and returns; `3.2 g` bumps with the controller horizontal): no fire.
+3. **Gate rejects** stationary, dangling-on-strap, chairlift vibration and "braked to a stop 1.5 s earlier": no fire.
+4. **Shadow mode is silent:** with `kFallSkiLive = false`, `alarmActive()` and any pre-warn stay false on a confirm,
+   and a fault record plus a burst are produced.
+5. **Burst recorder:** a trigger writes about 75 records with round-trippable values, respects the 10 s cooldown and the
+   90% flash cut-off.
+6. Existing modes 1-6 tests unchanged.
+
+Also run `make -C firmware test` and `make -C firmware compile T=guide` to check flash and RAM budgets with no warnings.
