@@ -1,10 +1,10 @@
 # Handoff: VCA (big-motor) shirt pods
 
-**Status:** v4 (2026-12-21). v3 was printed and both variants work. Two fixes:
+**Status:** v5 (2026-12-27). Added two zero-support **+Y / −Y Velcro/elastic strap slits** (`28.6 × 3.2 mm` clear opening, `2.8 × 2.4 mm` keeper bars at `Z 14.8..17.2`, for the same `20–26 mm` straps as the small `v15`–`v17` pods) to **`VCA Snap Cap` only** (`steps/30_snap_strap_slits.py`, timeline group `VCA snap strap slits`). `VCA Snap Base`, `VCA Twist Base`, `VCA Twist Cap`, and the twist coupons are unchanged from v4.
+
+**v4** (2026-12-21): v3 was printed and both variants work. Two fixes:
 - **The unit pocket was a bit long.** It is 0.5 mm shorter (36.9 mm), and its width is unchanged. The top 1.2 mm keeps v3's 37.4 mm, because the back cap's plate is 37.08 mm long. This applies to both caps.
 - **The unit could not leave the twist base with its ring on.** v3's rim stepped in on a cone to R21.62, over the ring's corners (R23.11). The rim's inner face now rises straight from the flange bore (R23.36). With the base sewn on, the cap comes off with the unit and its ring in it. The latch keeps its shape at a 1.74 mm larger radius: cap Ø52.4 → Ø55.9, flange Ø61.4 → Ø64.9.
-
-v4 hasn't been printed yet.
 
 **v3** (same day): three fixes after printing v2, then two changes after printing the v3 test coupons:
 - **The caps were 1.7 mm too tall.** The back cap (`Cap.stl`) is exported 1.7 mm above where it sits once pushed into the enclosure, and v1/v2 built the caps around it as exported. Both caps are now 1.7 mm lower (top at Z 17.2).
@@ -18,11 +18,11 @@ v4 hasn't been printed yet.
 
 | Variant | Print | Why |
 |---|---|---|
-| Twist | Base **and** cap | Straight rim so the unit lifts out, shorter pocket; same latch and preload (0.3) at a larger radius |
-| Snap | Cap only | Shorter pocket. The snap base is unchanged since v2 |
+| Snap | **Cap only** (`stl/vca_snap_cap_v5.stl`) | v5 adds +Y/−Y strap slits (`28.6 × 3.2 mm` for `20–26 mm` straps) + v4 shorter pocket. The snap base (`vca_snap_base_v4.stl`) is unchanged since v2 |
+| Twist | Base **and** cap (`v4`) | Unchanged in v5; v4 has straight rim so the unit lifts out + shorter pocket (preload 0.3) |
 | Twist coupons | Not needed | 0.3 was chosen with the v3 coupons. `steps/25` still builds them, at the v4 radius |
 
-The four v4 parts are committed in `stl/`: `vca_snap_base_v4.stl`, `vca_snap_cap_v4.stl`, `vca_twist_base_v4.stl` and `vca_twist_cap_v4.stl`. The repo ignores `*.stl`, so they were added with `git add -f`.
+The v4 parts (`vca_snap_base_v4.stl`, `vca_snap_cap_v4.stl`, `vca_twist_base_v4.stl`, `vca_twist_cap_v4.stl`) and v5 snap cap (`vca_snap_cap_v5.stl`) live in `stl/`. The repo ignores `*.stl`, so commit print STLs with `git add -f` if committing.
 - Bases are right side up and caps upside down, as they print.
 - Starting fresh, print all four. Each pod also needs two v17 `pod_wire_plug.stl`, one per cable (`../steps/30_export_v17_wire_plug_stl.py`).
 
@@ -42,7 +42,7 @@ There are two latch options to compare:
 | | A: snap (`steps/10_snap_variant.py`) | B: twist (`steps/20_twist_variant.py`) |
 |---|---|---|
 | Sewn base | 47.2 × 57.2 × 2.0 mm flange, 12× Ø2.8 sew holes, 30.6 × 40.6 mm ring window, 1.6 mm locating rim to Z 4.5 with a 12.6 mm gap inside each post, 2 end posts with a 9.8 × 2.05 mm window each; 3,194 mm³ / 4.1 g | Ø64.9 × 2.0 mm flange, 12× Ø2.8 sew holes on R29.7, 2 scalloped grip tabs, Ø46.7 mm bore rising straight into a 1.6 mm rim to Z 7.2, 45° cone foot outside it, helical lugs, hard stops, detent pins and centring pads; 5,144 mm³ / 6.5 g |
-| Cap | 38.2 × 48.2 mm body, wire ears to ±28 mm, barbs to ±25.4 mm, 15.05 mm tall; 12,302 mm³ / 15.6 g | Ø55.9 mm drum with the wire channels in it, 15.0 mm tall; 16,154 mm³ / 20.5 g (v3: Ø52.4, 16.9 g; v2: Ø60.0, 32.2 g) |
+| Cap | 38.2 × 48.2 mm body + ±X wire ears to ±28 mm + ±Y top-flush strap bridges to ±30.1 mm (`28.6 × 3.2 mm` slits for `20–26 mm` straps), barbs to ±25.4 mm, 15.05 mm tall; 13,041 mm³ / 16.6 g (v4: 12,302 mm³ / 15.6 g) | Ø55.9 mm drum with the wire channels in it, 15.0 mm tall; 16,154 mm³ / 20.5 g (v3: Ø52.4, 16.9 g; v2: Ø60.0, 32.2 g) |
 | On / off | Press down until both ends click / squeeze both arms about 0.65 mm, just above the posts, and lift | Drop on, twist 48° CW (it gets stiff over the last 20° or so, then clicks) / 48° CCW and lift: the unit comes off in the cap |
 | Print | Base right side up, cap upside down; no supports | Same |
 
@@ -89,7 +89,8 @@ There are two latch options to compare:
 - **Risk:** the arms bend across the print layers, which is PETG's weak direction. They are the part most likely to crack over many wash cycles. If they do:
   - try a 1.0 mm `BARB_DEPTH`, which hooks 0.8 mm and gives about 1.1% strain;
   - or a thinner arm, which is weaker but bends more easily.
-- **Overhang:** each barb's catch face overhangs 1.3 mm when the cap prints upside down. It is the only overhang.
+- **Overhang:** each barb's catch face overhangs 1.3 mm when the cap prints upside down. It is the only overhang (the v5 strap bridges sit dead-flat on `Z_TOP = 17.2 mm` with `0.6 mm` top and `0.45 mm` underside chamfers: 0° overhang).
+- **Strap slits (v5, `steps/30_snap_strap_slits.py`):** two U-shaped bridges at ±Y (`Z 14.8..17.2`, `38.2 mm` wide flush with the `±19.1 mm` side walls, `R3.6` outer corners) anchored to the solid `±X` corner shoulders (`|X| 14.3..19.1`, `0.6 mm` outside the `±13.7 mm` unit pocket and `8.5 mm` outside the `±5.8 mm` squeeze-arm U-cuts). Each slit is `28.6 × 3.2 mm` clear (`|Y| 24.1..27.3`, widening to `4.18 mm` over the body's `R8.85` corners, `R1.0` inner corners) with a `2.8 × 2.4 mm` keeper bar (`|Y| 27.3..30.1`), matching the small pods' `20–26 mm` Velcro/elastic straps while leaving `Z 6.5..14.8` (`8.3 mm`) open above the base posts to pinch the squeeze arms.
 
 ## B: twist details
 
@@ -157,6 +158,7 @@ The joint's numbers and builders are in `steps/_common.py` (the `TW_*` block, `t
   - Cap vs. base overlap when assembled is 0 mm³.
   - The barbs hook 1.08 mm into the posts.
   - The arm's whole path while bent in (Y 21.46–22.90, Z 2.2–6.6) vs. the base is 0 mm³.
+  - Each +Y/−Y strap slit measures `28.60 × 3.22 mm` clear (`|Y| 24.09..27.31`), keeper bar `2.78 mm` wide, and a `26.0 × 3.0 mm` strap gauge passes through with `0.000 mm³` overlap against both cap and base.
 - **Taking the unit out (v4):** the whole unit, ring included, is lifted straight up out of each base in 0.25 mm steps. For the twist base it is first turned to the unlock angle (48°).
   - No unit point falls inside either base on the way.
   - The same test on the v3 twist base fails: the ring jams after 1.75 mm of lift.
@@ -206,7 +208,7 @@ The joint's numbers and builders are in `steps/_common.py` (the `TW_*` block, `t
 
 ## Files and running
 
-- `versions/vca_pod_v4.f3d`: the whole design, including the coupons and the reference unit as mesh bodies (export the ring from there if you need its STL). `vca_pod_v1.f3d` to `vca_pod_v3.f3d` are the earlier versions.
+- `versions/vca_pod_v5.f3d`: the whole v5 design (v4 + `VCA snap strap slits` timeline group), including the coupons and the reference unit as mesh bodies (export the ring from there if you need its STL). `vca_pod_v1.f3d` to `vca_pod_v4.f3d` are the earlier versions.
 - Fusion cloud, project "VibraForge Organizer": v1 `20261220_vca_shirt_pod`, v2 `20261220_vca_shirt_pod_v2`, v3 `20261221_vca_shirt_pod_v3`. v4 is not saved there yet. Saves use `steps/96_save_cloud.py`.
 - `stl/`: the v4 print files (committed). Other exports there stay ignored.
 - `steps/`: the build, numbered. `_common.py` holds the shared numbers, the twist joint, and the helpers copied from v17.
@@ -220,9 +222,10 @@ python run.py vibraforge-cases/vca-pod/steps/05_reference_unit.py --write --doc 
 python run.py vibraforge-cases/vca-pod/steps/10_snap_variant.py --write --doc vca_pod --project vibraforge-cases/vca-pod
 python run.py vibraforge-cases/vca-pod/steps/20_twist_variant.py --write --doc vca_pod --project vibraforge-cases/vca-pod
 python run.py vibraforge-cases/vca-pod/steps/25_twist_coupons.py --write --doc vca_pod --project vibraforge-cases/vca-pod
+python run.py vibraforge-cases/vca-pod/steps/30_snap_strap_slits.py --write --doc vca_pod --project vibraforge-cases/vca-pod
 python run.py vibraforge-cases/vca-pod/steps/90_check.py --doc vca_pod --project vibraforge-cases/vca-pod
 python run.py vibraforge-cases/vca-pod/steps/80_render.py --write --doc vca_pod --project vibraforge-cases/vca-pod
-python run.py vibraforge-cases/vca-pod/steps/95_export.py --doc vca_pod --project vibraforge-cases/vca-pod --set label=v5
+python run.py vibraforge-cases/vca-pod/steps/95_export.py --doc vca_pod --project vibraforge-cases/vca-pod --set label=v6
 ```
 
 Add `--set twist_delta=0.2` (for example) to steps 20, 90 and 95 to build the full twist cap with another preload. Exports go to `stl/vca_*_v5.stl` (bases right side up, caps upside down) and `versions/vca_pod_v5.f3d`, both under `vca-pod/`.

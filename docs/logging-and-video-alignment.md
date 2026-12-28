@@ -60,7 +60,8 @@ A session = one boot. `nextSessionId()` (`guide.ino:1231`) increments a counter 
 and stamps it into every record (`session_id`). `ts_ms` restarts at 0 each session, so **time is only
 comparable within a session**. A `BOOT` record is written first and carries the reset reason
 (`POWERON`, `BROWNOUT`, ...), mode bits, and `fw` tag. The firmware tag is bumped by hand
-(`kLogFwTag`), so it does not identify a build uniquely: Dec 26 BOOT records say `fw=20261224`.
+(`kLogFwTag`, bumped to `20261226` after the Dec 26 session), so it does not identify a build uniquely:
+Dec 26 BOOT records still say `fw=20261224`.
 
 ### 1.4 Record format
 
@@ -92,9 +93,10 @@ Consequence: **file order is end-of-gesture order, not time order.** In Race 2 a
 appears before a STEER row at 15.92 s. Any consumer must sort by `ts_ms`.
 
 STEER start/end are decided on the *effective* stick (after the cross-snap layer), not on the raw
-thumb: they begin when the engine starts sending a cue, which lags the physical thumb motion. With the
-running average now in `snapCross()` (200 ms constant, `ski_config.h`) that lag is tens of ms at the
-steer threshold. Which Dec 26 build had snap/averaging active cannot be read from the `fw` tag.
+thumb: they begin when the engine starts sending a cue, which lags the physical thumb motion. Per
+`data/December-26 data/2026-12-25/notes.md`, the build flashed on Dec 26 morning (`07:28–07:55`) had
+`snapCross()` active (`kCrossYSplit = 0.99f`, `StickConfig::deadZone = 0.08f`) and the running average
+disabled (`SKI_CROSS_AVG_MS = 0`), though the unbumped `fw` tag in `BOOT` could not show this on its own.
 
 ### 1.6 Buffering, flushing, flash limits
 
@@ -145,13 +147,20 @@ response model, so good to roughly +/-1 s, not better).
 The model is `epoch = ts0 + ts_ms/1000`: **one offset, no rate term.** It assumes the guide's
 `millis()` runs at exactly real time for the whole session.
 
-**Dec 26 specifics.** Session 83 (5 h 35 min) booted with reset reason **BROWNOUT** and never received
+**Dec 26 specifics.** Session 83 (5 h 35 min) booted at `~09:06:37` with reset reason **BROWNOUT**
+(immediately after `Session 82`, `batt = 41% / 3630 mV`, browned out at `t = 4.63 s` on `CONFIG:SAVED`
+after unplugging from laptop bench testing in `Session 81`) and never received
 a `LOG SYNC`, so it has no wall clock at all. Only the evening pull session (84) got one. Everything
 about session 83's wall time comes from one anchor:
 
 1. In `IMG_9786.MOV` (iPhone) the guide taps the FASTER paddle three times, twice. The first tap's
    press matches a log event at `ts_ms = 4,973,071` at video time 0.233 s, giving
-   `video_t0_ts_ms = 4,972,830`. That match is frame-accurate (about 15-30 ms).
+   `video_t0_ts_ms = 4,972,830`. That match is frame-accurate (about 15-30 ms). All three taps in the
+   opening group registered: each inter-tap gap was inside the `460 ms` `2-MTR_SPLIT` `FASTER` tap-latch
+   window (`160 + 140 + 160 ms`), so firmware merged them into one record with `duration_ms = 1,273` and
+   summed button-down `hold_ms = 583` (`167 + 183 + 233 ms`; a missed Tap 1 could produce at most
+   `~416 ms` hold and `~910 ms` duration). Anchoring to the second triple-tap (`ts_ms = 4,976,327` at
+   `3.500 s`) agrees within `11 ms`.
 2. The iPhone's `creationdate` is `10:29:27 -0700`, whole seconds only. The code assumes the true
    start is `+0.45 s`, so `video_t0_unix_s = ...167.45` and `ts0 = 1798301194.620`
    (`align_slopes.py:185`, `DEC26_VIDEO_SYNC`).
@@ -169,18 +178,23 @@ anything finer than about a second, so **it cannot check video alignment.**
 
 A coarse check I ran for this document: per-run lag between steering commands and GPS heading rate,
 searched over +/-8 s. Every run on Dec 26 came out at 0.0 s (one at -0.5 s) with weak scores
-(z about 2). That bounds a day-long clock error to a few seconds at most; it does not rule out
-sub-second error.
+(z about 2). Full-session blind GPS correlation (`estimate_session_ts0`) differs from the `IMG_9786`
+triple-tap `ts0` by `+0.48 s` on its default `0.5 s` grid; refining the grid to `0.25 s` removes
+`0.31 s` of `1 Hz` linear-interpolation ripple, leaving `+0.17 s` from its `[+0.5 .. dur + 3.0 s]`
+boxcar vs. the skier's `+2.0 s` peak turn rate (`< 15 ppm` crystal drift over 4.3 h).
 
 ### 2.3 (C) Clip start times
 
-`resolve_video_t0_ts_ms` (`visualize_skier_haptics.py:1830`) decides which `ts_ms` is video t = 0:
+`resolve_video_t0_ts_ms` (`visualize_skier_haptics.py`) delegates Dec 26 Session 83 clips in
+`data/video_sync.py` directly to `video_sync.clip_info()` (including `video_sync_overrides.json`), and
+falls back to container metadata for unlisted clips:
 
 | clip type | source of start time | resolution / known error |
 |---|---|---|
-| `IMG_9786.MOV`, `IMG_9777.MOV` | hard-coded from tap matching, matched by **file name** | +/-15-30 ms |
-| other iPhone `.MOV` | `creationdate` (whole s) `+0.45 s` guess, minus `ts0` | **+/-0.5 s each**, independent per clip |
-| GoPro `GX*.MP4` | container `mvhd` creation time (whole s) `+2.62 s`, minus `ts0` | **+/-0.5 s each** + GoPro clock drift |
+| `IMG_9786.MOV`, `IMG_9777.MOV` | tap-matched (`video_sync.py` / calibrated constant) | +/-15-30 ms |
+| `IMG_9788.MOV` | gate-shift frame match against `GX010007.MP4` (`video_sync.py`, section 2.8) | +/-100 ms |
+| other iPhone `.MOV` (`IMG_9787.MOV`) | `creationdate` (whole s) `+0.45 s` guess, minus `ts0` | **+/-0.5 s each**, independent per clip |
+| GoPro `GX*.MP4` | container `mvhd` creation time (whole s) `+3.261 s` (audio-correlated, section 2.6), minus `ts0` | **+/-0.5 s each** + GoPro clock drift |
 
 The `+2.62 s` GoPro correction was measured once, on `GX010005` (Run 2) against the `IMG_9786` anchor,
 and applied to every GoPro clip that day. GoPro's real-time clock and the iPhone's are separate and
@@ -196,7 +210,7 @@ Resulting `video t = 0` positions on the guide clock (computed from the rules ab
 | GX010006 (Race 2, Run 4) | **7,994,641** | mvhd + 3.261 s; timecode track says 7,993,656, unresolved (see 2.6) |
 | IMG_9787 (Race 3) | 9,384,830 | creationdate + 0.45 s |
 | GX010007 (Race 4, Run 6) | 10,444,641 | mvhd + 3.261 s |
-| IMG_9788 (Race 4, Run 6) | 10,539,830 | creationdate + 0.45 s |
+| IMG_9788 (Race 4, Run 6) | 10,540,210 | gate-shift match to GX010007 (was 10,539,830 from creationdate + 0.45 s; see 2.8) |
 
 One cross-check exists: the Run 6 `HIGH_G_IMPACT` at `ts_ms = 10,551,506` lands at 11.68 s in
 `IMG_9788` (spinout seen at about 11.7 s). The same event predicts 107.5 s in `GX010007`; a coarse
@@ -340,9 +354,13 @@ Analysis:
 - Is "Race 2" the `GX010006` clip (Run 4)? Is the HUD ahead of or behind the thumb, and by how much at
   the start vs the end?
 - Which overlay file did you see it in (repo renderer or the thumb-zoom / side-by-side versions)?
-- Did the guide ever receive `LOG SYNC` on Dec 26? Session 83 booted on a BROWNOUT; the record says no.
-- Was the Dec 26 guide running firmware with the cross-snap layer and with averaging? The tag cannot
-  say.
+- Did the guide ever receive `LOG SYNC` on Dec 26? **Resolved:** No — after morning laptop flashes
+  (`Sessions 71–80`, low battery from `Session 70`'s overnight unplugged sleep drain) and a clean power-off
+  (`Session 81` at `42%`), `Session 82` was powered on away from the laptop and browned out at `4.63 s` on
+  `CONFIG:SAVED`, booting straight into `Session 83` (`BOOT:BROWNOUT`) with no USB serial connection.
+- Was the Dec 26 guide running firmware with the cross-snap layer and with averaging? **Resolved** from
+  `data/December-26 data/2026-12-25/notes.md`: Dec 26 morning (`07:28–07:55`) flashed `snapCross()` **on**
+  (`kCrossYSplit = 0.99f`, `8%` raw deadzone, `7. 1-SIDE` added) with averaging **off** (`SKI_CROSS_AVG_MS = 0`).
 
 
 ### 2.6 GoPro start-time correction (2026-12-27)
@@ -359,7 +377,9 @@ Human marks of the skier's first visible response to a press (`timing_review.py`
 start 985 ms earlier than the table (the GoPro timecode differences between clips match the table for the other two).
 No iPhone clip overlaps `GX010006`, so it cannot be checked by audio.
 The audio check of `GX010007` against `IMG_9788` (29 s long) is too weak to use (corr 0.044).
-`data/visualize_skier_haptics.py` still contains the old `+2.620`.
+`data/visualize_skier_haptics.py` now reads Dec 26 clip starts from `data/video_sync.py` (and uses `+3.261 s` as its
+fallback for any unlisted Dec 26 GoPro clip), and also suppresses false 2 s `LINK_LOST` siren banners on `< 2,000 ms`
+radio glitches.
 
 ### 2.7 Independent check: the guide's hard stop in Race 4 (2026-12-27)
 

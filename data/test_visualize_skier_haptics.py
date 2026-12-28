@@ -315,6 +315,31 @@ class VisualizeSkierHapticsTests(unittest.TestCase):
         st_lost = vsh.evaluate_haptics_at_ms(sdata, 9500.0)
         self.assertIn("LINK LOST", st_lost["signal_banner"])
 
+    def test_dec26_video_sync_table_and_gopro_3261_offset(self) -> None:
+        sdata = {"session_id": "83", "session_ts0_unix_s": 1798301194.620}
+        dec26_dir = Path("/tmp/2026-12-26_165248")
+
+        # Listed clips resolve directly through video_sync.py (+3.261 s GoPro & gate-shift IMG_9788)
+        t0_gp6, src_gp6 = vsh.resolve_video_t0_ts_ms(sdata, Path("GX010006.MP4"), dec26_dir)
+        self.assertAlmostEqual(t0_gp6, 7994641.0, places=1)
+        self.assertIn("video_sync.py", src_gp6)
+
+        t0_9788, src_9788 = vsh.resolve_video_t0_ts_ms(sdata, Path("IMG_9788.MOV"), dec26_dir)
+        self.assertAlmostEqual(t0_9788, 10540210.0, places=1)
+        self.assertIn("video_sync.py", src_9788)
+
+        # Unlisted Dec 26 GoPro clip falls back to mvhd + 3.261 s (not old +2.620 s)
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_gp = Path(tmp) / "GX010099.MP4"
+            v_unix = 1798312000
+            mvhd_payload = struct.pack(">BBBBIIII", 0, 0, 0, 0, 2082844800 + v_unix, 0, 1000, 10000) + b"\x00" * 80
+            mvhd_box = struct.pack(">I4s", 8 + len(mvhd_payload), b"mvhd") + mvhd_payload
+            moov_box = struct.pack(">I4s", 8 + len(mvhd_box), b"moov") + mvhd_box
+            fake_gp.write_bytes(moov_box)
+            t0_unlisted, src_unlisted = vsh.resolve_video_t0_ts_ms(sdata, fake_gp, dec26_dir)
+            self.assertAlmostEqual(t0_unlisted, (v_unix + 3.261 - 1798301194.620) * 1000.0, delta=1.0)
+            self.assertIn("+3.261s", src_unlisted)
+
 
 if __name__ == "__main__":
     unittest.main()

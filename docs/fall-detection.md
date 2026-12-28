@@ -1,4 +1,4 @@
-# Fall detection
+# Fall detection (OLD: this is before the actual fall data came in)
 
 The StickS3 has a **BMI270** motion sensor: a 3-axis accelerometer (measured in g, where
 1 g is gravity) and a 3-axis gyroscope (measured in degrees per second). This page covers

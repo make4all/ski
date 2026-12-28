@@ -112,6 +112,36 @@ def snap_latch(cap, base, px, py):
             ARM['bot'] + 0.05, hit))
 
 
+def snap_strap_slits(cap, base, px, py):
+    """v5: measure the +Y / -Y strap slits and keeper bars on the solid cap, and test a 26 x 3.0 mm strap gauge."""
+    tbm = adsk.fusion.TemporaryBRepManager.get()
+    z_mid = Z_TOP - 1.2
+    for sy, lab in ((1.0, '+Y'), (-1.0, '-Y')):
+        y_bar_out = edge_along_y(cap, px, z_mid, py + sy * 33.0, py + sy * 24.0)
+        if y_bar_out is None or abs(y_bar_out - py) < 26.0:
+            log('  strap slit %s: not present' % lab)
+            continue
+        y_bar_in = edge_along_y(cap, px, z_mid, py + sy * 25.5, py + sy * 30.5)
+        y_wall = edge_along_y(cap, px, z_mid, py + sy * 25.5, py + sy * 22.0)
+        slit_gap = abs(y_bar_in - py) - abs(y_wall - py)
+        bar_w = abs(y_bar_out - py) - abs(y_bar_in - py)
+        yc = py + sy * (abs(y_wall - py) + slit_gap / 2.0)
+        # Walk along +X inside the slit to measure clear slit half-width
+        hx = 0.0
+        while hx < 20.0 and not _in(cap, px + hx + 0.02, yc, z_mid):
+            hx += 0.02
+        ob = adsk.core.OrientedBoundingBox3D.create(
+            P(px, yc, Z_TOP - 1.2), adsk.core.Vector3D.create(1, 0, 0),
+            adsk.core.Vector3D.create(0, 1, 0), 26.0 * MM, 3.0 * MM, 4.5 * MM)
+        g = tbm.createBox(ob)
+        hit_c = _common_mm3(g, tbm.copy(cap))
+        hit_b = _common_mm3(g, tbm.copy(base))
+        log('  strap slit %s: %.2f x %.2f mm clear (|Y| %.2f..%.2f), keeper bar %.2f wide (to |Y| %.2f); '
+            '26 x 3.0 strap gauge vs cap %.3f mm3, vs base %.3f mm3' % (
+                lab, 2.0 * hx, slit_gap, abs(y_wall - py), abs(y_bar_in - py), bar_w, abs(y_bar_out - py),
+                hit_c, hit_b))
+
+
 INSIDE = adsk.fusion.PointContainment.PointInsidePointContainment
 
 
@@ -367,6 +397,7 @@ def run(_context: str):
             lift_out(base, pts, px, py, 0.0)
             log('  cap vs base overlap, assembled: %.3f mm3' % overlap_mm3(cap, base))
             snap_latch(cap, base, px, py)
+            snap_strap_slits(cap, base, px, py)
         else:
             same = overlap_mm3(base, base, 180.0, px, py)
             log('  base vs itself turned 180 deg: %.1f mm3 differ (the input notch alone is about 6)' % (

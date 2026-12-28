@@ -53,6 +53,21 @@ Each script auto-discovers the newest session folder under `data/` or `firmware/
    python3 data/visualize_skier_haptics.py [LOG_PATH] --overlay-video CLIP.MOV [--movie OUT.mp4] [--overlay-pos bottom-right]
    ```
 
+7. **`timing_review.py`** (+ `audio_sync.py`, `video_sync.py`)
+   - Builds a browser page per video clip for frame-by-frame visual verification of guide log presses against video (reports median offset and drift in `ms/min` and exports marks as CSV), paired with `audio_sync.py` (multi-window audio cross-correlation across overlapping cameras) and `video_sync.py` (`video_sync_overrides.json` canonical per-clip `t0_ts_ms` table).
+   ```bash
+   python3 data/timing_review.py LOG_DIR --video CLIP --t0-ts-ms N --session 83
+   ```
+
+8. **`render_review_videos.py`** (+ `video_sync.py`, `mux_audio.swift`)
+   - Renders timing-check review videos directly from original camera clips at native container presentation timestamps with a minimal non-simulated strip (clip times, guide/wall time, sync basis/uncertainty, raw logged presses, and stick figure). Supports `--list` and `--all`; see `docs/logging-and-video-alignment.md`.
+
+9. **`analyze_race_response.py`** (tests: `test_analyze_race_response.py`)
+   - Compares blind skier turn-response dynamics in timed **Slalom Race Gates** (`Start Hut -> Finish Scoreboard`) vs. **Race-Run Approach/Runout** connector skiing and **Non-Race Free-Skiing** runs: event-triggered signed turn-rate (`°/s`), cumulative heading change (`°`), and lateral trajectory (`m`) relative to `STEER` cue onset, turn autonomy vs. compliance, cue lead-time distributions, joystick hold durations, and physical turn kinematics. With `--plots`, writes the 6-panel `skier_turn_response_races_vs_other.png` figure; `--json` exports full metrics and curves.
+   ```bash
+   python3 data/analyze_race_response.py [LOG_DIR] [--plots] [--json OUT.json]
+   ```
+
 ---
 
 ## Analysis-Ready CSV Datasets (`commands.csv` & `turns.csv`)
@@ -60,20 +75,21 @@ Each script auto-discovers the newest session folder under `data/` or `firmware/
 ### Non-Destructive Error Marking & Recommended Filters
 No logged commands or turns are deleted. Instead, off-run tests, accidental button triggers, hardware quirks, and shakedown runs are tagged explicitly so analysts can choose their own inclusion criteria:
 
-- **`commands.csv` (`859` rows on Dec 23: `531 STEER`, `214 SPEED`, `50 STOP`, `64` merged `ESTOP` presses):**
-  - **All valid downhill commands (Runs 1–6):** `exclude_recommended == False` (`201` rows: `182` steers + `19` moving E-Stops; excludes off-run bench/lodge/lift/gondola commands, physically guided `run_7a`, accidental `FRONT_M5` `STOP`s, accidental `SPEED` paddle triggers, and stationary repeat E-Stops).
-  - **Clean runs only (Runs 3–6, post-shakedown):** `exclude_recommended == False` **and** `is_shakedown == False` (`97` rows: `90` steers + `7` moving E-Stops).
-  - **One row per multi-bump steering episode (no double-counting):** add `is_episode_primary == True` (`51` clean steering episodes on Runs 3–6; `106` across Runs 1–6).
+- **`commands.csv` (multi-day totals — Dec 23: `859` rows; Dec 24: `1,703` rows / `721` in-run; Dec 26: `2,226` active-day rows / `1,049` in-run):**
+  - **All valid downhill commands (e.g., Dec 23 Runs 1–6):** `exclude_recommended == False` (`201` rows on Dec 23: `182` steers + `19` moving E-Stops; excludes off-run bench/lodge/lift/gondola commands, physically guided `run_7a`, accidental `FRONT_M5` `STOP`s, accidental `SPEED` paddle triggers, and stationary repeat E-Stops).
+  - **Clean runs only (post-shakedown):** `exclude_recommended == False` **and** `is_shakedown == False` (`97` rows on Dec 23 Runs 3–6: `90` steers + `7` moving E-Stops).
+  - **One row per multi-bump steering episode (no double-counting):** add `is_episode_primary == True` (`51` clean steering episodes on Dec 23 Runs 3–6; `53` primary episodes inside Dec 26's four timed slalom courses).
   - **Studying accidental button ergonomics:** filter `is_accidental_trigger == True` and inspect `quality_flags` (`off_run_testing`, `off_run_lift`, `off_run_gondola`, `off_run_gear_carry`, `physical_guiding`, `shakedown_run`, `neg_y_droop_bleed`, `near_stick_wrap_glitch`, `accidental_speed_unintelligible`, `both_back_squeeze_stagger`, `brief_paddle_brush`, `accidental_front_m5_stop`, `counter_squeeze_with_estop`, `attempted_stop_overridden_by_estop`, `stationary_or_repeat_estop`).
 
-- **`turns.csv` (`348` rows on Dec 23 across all 7 downhill runs):**
-  - **All haptic-run turns (Runs 1–6):** `exclude_recommended == False` (`339` turns; excludes only physically guided `run_7a`).
-  - **Clean-run turns (Runs 3–6):** `exclude_recommended == False` **and** `is_shakedown == False` (`230` turns: `36` `cue_matched`, `20` `cue_window_opposite`, `174` `unguided_autonomous`).
+- **`turns.csv` (Dec 23: `348` single-phone turns across 7 runs; Dec 24: `293` paired Skier turns across Runs 2–5a; Dec 26: `521` paired Skier turns across 9 runs, including `50` timed slalom-gate turns):**
+  - When both **Skier** and **Guide** `.slopes` archives are present in the day folder (Dec 24 and Dec 26), `align_slopes.py` and `export_clean_tables.py` detect physical turns directly on the **Skier's** GPS track and populate live `guide_skier_dist_m` dyad separation alongside both phones' speeds and altitudes.
+  - **All haptic-run turns:** `exclude_recommended == False` (`339` turns on Dec 23 Runs 1–6; `293` on Dec 24; `521` on Dec 26 with `419` cued / `390` `cue_matched`).
+  - **Clean-run turns:** `exclude_recommended == False` **and** `is_shakedown == False` (`230` turns on Dec 23 Runs 3–6: `36` `cue_matched`, `20` `cue_window_opposite`, `174` `unguided_autonomous`).
   - **Joining commands and turns:** link `commands.csv` (`episode_id`, `matched_turn_id`) ↔ `turns.csv` (`turn_id`, `triggering_episode_id`, `triggering_command_ids`).
 
 ### Physical Ski Turn Definition (`10°` Heading-Hysteresis Rule)
-A physical ski turn in `turns.csv` (and `analyze_steering.py` / `analyze_run_anatomy.py`) is defined as a **monotonic swing of unwrapped GPS Doppler course (`RawGPS.csv` col 4) of at least `10.0°` (`--turn-deg 10.0`)** between direction reversals within a continuous moving bout (`skier_speed >= 1.5 m/s`, inter-point GPS gap `<= 8.0 s`):
-- **Why `10°`:** Slopes logs iPhone CoreLocation GPS points at `0.5 Hz` (`2.0 s` median interval while skiing). A `10°` hysteresis threshold rejects single-sample GPS course jitter (`~2°–4°`) while capturing normal linked carving turns (median duration `4.0 s`, median heading swing `24°`). Very short-radius `< 2 s` micro-wiggles can be smoothed over by `0.5 Hz` GPS, so `348` turns on Dec 23 (`245–425` across `15°–6°` thresholds) is a conservative lower bound on physical edge changes.
+A physical ski turn in `turns.csv` (and `analyze_steering.py` / `analyze_run_anatomy.py` / `analyze_race_response.py`) is defined as a **monotonic swing of unwrapped GPS Doppler course (`RawGPS.csv` col 4) of at least `10.0°` (`--turn-deg 10.0`)** between direction reversals within a continuous moving bout (`skier_speed >= 1.5 m/s`, inter-point GPS gap `<= 8.0 s`):
+- **Why `10°`:** Slopes logs iPhone CoreLocation GPS points at `~0.33–0.5 Hz` (`2.0–3.0 s` median interval while skiing). A `10°` hysteresis threshold rejects single-sample GPS course jitter (`~2°–4°`) while capturing linked carving turns (median duration `3.0–4.0 s` in free-skiing, `2.0 s` in slalom gates). Very short-radius `< 2 s` micro-wiggles can be smoothed over by `2–3 s` GPS spacing, so turn counts are a conservative lower bound on physical edge changes.
 - **Guided vs. Unguided Turn Window (`3.5 s`):** A turn is marked `is_guided == True` if a steering episode overlaps `[turn_start - 3.5 s, turn_end - 0.2 s]`:
   - `cue_matched`: turn direction (`LEFT` / `RIGHT`) matches the commanded steering direction.
   - `cue_window_opposite`: opposite-edge setup or transition carve occurring inside that `3.5 s` cue window before/during the line change.
@@ -97,13 +113,3 @@ A physical ski turn in `turns.csv` (and `analyze_steering.py` / `analyze_run_ana
 ```bash
 MPLCONFIGDIR=/tmp/mpl_cache python3 -m unittest discover -s data -p "test_*.py" -v
 ```
-
-7. **`timing_review.py`** — builds a web page per video clip for checking, by eye, how well the guide log lines up with
-   the video (frame stepping, mark where you see each press, reports offset and drift in ms per minute, exports CSV).
-   ```bash
-   python3 data/timing_review.py LOG_DIR --video CLIP --t0-ts-ms N --session 83
-   ```
-
-8. **`render_review_videos.py`** (+ `video_sync.py`, `mux_audio.swift`) — renders review videos from the ORIGINAL clips
-   with a simple overlay (clip times, guide/wall time, what was pressed, stick figure). `--list`, `--all`.
-   Replaces the older simulation-based overlays for timing checks; see `docs/logging-and-video-alignment.md`.

@@ -1837,15 +1837,23 @@ def resolve_video_t0_ts_ms(
 
     Priority:
       1. Explicit `--video-t0-ms`
-      2. Known sub-second button-calibrated constant (`IMG_9777.MOV` on `2026-12-24_180129` -> `14765210`)
+      2. Canonical per-clip sync table (`video_sync.py` + `video_sync_overrides.json` for Dec 26 Session 83,
+         plus `IMG_9777.MOV` button-press calibration on Dec 24 Session 58)
       3. QuickTime `creationdate` / `mvhd` UTC epoch minus aligned `session_ts0_unix_s`
+         (with audio-calibrated `+3.261 s` GoPro `mvhd` offset on Dec 26 Session 83)
     """
     if explicit_t0_ms is not None:
         return (float(explicit_t0_ms), "explicit --video-t0-ms")
     if video_path.name == "IMG_9777.MOV" and "2026-12-24_180129" in out_dir.name and session_data["session_id"] == "58":
         return (14765210.0, "calibrated Dec 24 button-press sync (+-15 ms)")
-    if video_path.name == "IMG_9786.MOV" and "2026-12-26_165248" in out_dir.name and session_data["session_id"] == "83":
-        return (4972830.0, "calibrated Dec 26 IMG_9786.MOV triple-tap sync (+-15 ms)")
+    if "2026-12-26_165248" in out_dir.name and session_data["session_id"] == "83":
+        import video_sync as vs
+        stem = video_path.stem.upper()
+        if stem in vs.CLIPS:
+            info = vs.clip_info(stem)
+            t0_ms = float(info["t0_ts_ms"]) + float(info["offset_ms"])
+            off_note = f" + override {info['offset_ms']:+.0f} ms" if info["offset_ms"] else ""
+            return (t0_ms, f"video_sync.py ({info['basis']}{off_note})")
 
     meta = probe_video_metadata(video_path)
     v_unix = meta.get("creation_unix_s")
@@ -1859,11 +1867,10 @@ def resolve_video_t0_ts_ms(
             and not c_iso
         )
         if is_dec26_gopro:
-            # Empirically cross-validated GoPro RTC-to-iPhone16Pro clock offset (+2.62 s relative to mvhd)
-            # from simultaneous Run 2 filming (`GX010005.MP4` vs `IMG_9786.MOV` triple-tap anchor) and
-            # direct helmet-cam view of the guide's hands on the controller in `GX010006.MP4`.
-            t0_ms = (float(v_unix) + 2.620 - float(s_ts0)) * 1000.0
-            src = "GoPro mvhd + calibrated +2.62s GoPro-to-IMG_9786 clock offset"
+            # Audio cross-correlated GoPro mvhd-to-IMG_9786 clock offset (+3.261 s, data/audio_sync.py:
+            # GX010005 vs IMG_9786 across six 20 s windows over 300 s, spread 4.6 ms).
+            t0_ms = (float(v_unix) + 3.261 - float(s_ts0)) * 1000.0
+            src = "GoPro mvhd + audio-calibrated +3.261s GoPro-to-IMG_9786 clock offset"
             return (t0_ms, src)
         # Apple QuickTime `com.apple.quicktime.creationdate` truncates sub-second capture start to integer
         # seconds (`YYYY-MM-DDTHH:MM:SS-0700`); add +0.45 s midpoint when no fractional seconds are present.

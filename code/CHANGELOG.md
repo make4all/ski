@@ -1,6 +1,41 @@
 # Ski Guide Controller — Code & Firmware Changelog
 
-Tracks changes to the merged Arduino C++ ESP-NOW firmware (`firmware/`), the legacy M5StickS3 MicroPython BLE controller (`code/*.py`, `code/voice/`), and the skier-side VibraForge Arduino BLE sketches (`code/vibraforge_firmware/`). For CAD enclosure history, see the root `CHANGELOG.md` and `vibraforge-cases/CHANGELOG.md`.
+Tracks changes to the merged Arduino C++ ESP-NOW firmware (`firmware/`), post-session telemetry/GPS/video analysis tools (`data/`), the legacy M5StickS3 MicroPython BLE controller (`code/*.py`, `code/voice/`), and the skier-side VibraForge Arduino BLE sketches (`code/vibraforge_firmware/`). For CAD enclosure history, see the root `CHANGELOG.md` and `vibraforge-cases/CHANGELOG.md`.
+
+---
+
+## 2026-12-28
+
+### Telemetry, GPS & video analysis suite (`data/`)
+- **Slalom race gates vs. free-skiing turn-response analyzer (`data/analyze_race_response.py`, `data/test_analyze_race_response.py`):** Automatically segments timed slalom race windows (`Start Hut -> Finish Scoreboard`) from race-run approach/runout trails and non-race free-skiing runs, computing event-triggered signed turn-rate (`°/s`), cumulative heading change (`°`), and lateral trajectory (`m`) impulse responses relative to `STEER` cue onset, turn autonomy vs. compliance, cue lead-time distributions, joystick hold styles, and turn kinematics (`skier_turn_response_races_vs_other.png`).
+- **Haptic HUD movie & camera-overlay fixes (`data/visualize_skier_haptics.py`, `data/_macos_haptic_movie.m`, `data/test_visualize_skier_haptics.py`):**
+  - Replaced single-threaded `AVAssetWriter` polling with dual serial dispatch queues (`requestMediaDataWhenReadyOnQueue:`) and native source audio sample-rate/channel matching so long camera overlays never deadlock at the audio/video muxer horizon.
+  - Suppressed false `LINK LOST (Skier 2s Watchdog)` siren banners on brief `< 2,000 ms` packet drops (`LINK_LOST` closed by `LINK_UP` before `2 s`) so sub-second radio glitches no longer mask concurrent `STEER` cues.
+  - Compacted the side-by-side/overlay HUD card layout without truncating motor waveform labels, and unified Dec 26 clip start times in `resolve_video_t0_ts_ms()` with `data/video_sync.py` (`+3.261 s` audio-calibrated GoPro offset and `10,540,210 ms` `IMG_9788` gate-shift anchor).
+
+---
+
+## 2026-12-27
+
+### Video-to-log alignment & review tools (`data/`, `docs/logging-and-video-alignment.md`)
+- **Single-source clip sync & audio cross-correlation (`data/video_sync.py`, `data/audio_sync.py`, `data/extract_audio.swift`):** Measured the GoPro-to-iPhone clock offset directly by cross-correlating `GX010005.MP4` audio against `IMG_9786.MOV` across six `20 s` windows over `300 s` (`+3.261 s`, `4.6 ms` spread, replacing the earlier `+2.620 s` estimate) and anchored `IMG_9788.MOV` (`10,540,210 ms ± 100 ms`) from the skier's gate-hit frame match against `GX010007.MP4`.
+- **Frame-stepping timing inspector & direct review renderer (`data/timing_review.py`, `data/render_review_videos.py`, `data/mux_audio.swift`):** Added browser-based frame-by-frame press/response marking (reporting median offset and drift in `ms/min`) and direct container-PTS review video rendering without motor re-simulation.
+
+---
+
+## 2026-12-26
+
+### C++ guide firmware: 60-minute continuous unplugged sleep auto-power-off (`ski_battery.h`, `ski_config.h`, `ski_telemetry.h`, `guide.ino`, `tools/pull_logs.py`)
+- **Root-cause diagnosis of Dec 26 pre-ski `BROWNOUT`s (`Sessions 72, 74, 76, 78, 80, 83`):** None occurred during skiing (`Session 83` ran `334.6 min` uninterrupted across all 9 runs). After Dec 25 bench testing, `Session 70` sat on USB for `711 min`, was unplugged without double-clicking power-off, and drained `90% → 0%` (`3068 mV`) over `156.5 min` in Light Sleep (`5 V` Grove boost + JoyStick Hat quiescent draw). Starting Dec 26 morning at `19%–42%` (`3456–3642 mV`) caused 5 cold-boot `POWERON → BROWNOUT` pairs (`S71→72..S79→80`) at `t ≈ 2.6 s` during morning `make flash` uploads (cold-boot 2.4 GHz Wi-Fi RF cal + first `sendMotorFrame()` TX + screen backlight + flash flush) and 1 `4.63 s` brownout (`S82 → S83` at `41% / 3630 mV`) when `CONFIG:SAVED` simultaneously wrote NVS, flushed LittleFS, and played peak-normalized `saved.wav` on the 1 W speaker amp. Across `S12–S84`, `100%` of brownouts occurred at `batt ≤ 42%` (`0/14` at `batt ≥ 62%`).
+- **Auto-power-off after extended unplugged sleep (`kSleepAutoPowerOffMs = 3600000`):** Added pure-C++17 `SleepPowerOffTimer` (`ski_battery.h`), counting only while the guide is **asleep, radio suspended, and unplugged** (`!cachedCharging && cachedVbusMv <= 4000`). Any wake activity, Setup/Demo entry, or USB/power-bank `VBUS` presence resets the countdown; unplugging USB or a power bank shutting off while already asleep starts a fresh `60 min` window (well above the `≤ 32.3 min` longest ski-day lunch sleep across Dec 23–26).
+- **Silent shutdown & telemetry (`POWER_OFF:AUTO_SLEEP`):** On timeout, refreshes battery `%`/`mV`, logs `RecType::kPowerOff` with `kPowerOffAutoSleep` (`flags = 1`, decoded as `AUTO_SLEEP` vs. `flags = 0` `CLEAN` in `tools/pull_logs.py`), flushes LittleFS, disables Grove `5 V`, releases the `M5PM1` power-button override so single-click power-on works normally, and calls `M5.Power.powerOff()` silently without waking the screen or speaker. Bumped `kLogFwTag` to `20261226` and added `test_sleep_auto_power_off_timer_and_telemetry` (`29/29` host C++ tests passing).
+
+### Pre-ski C++ guide firmware tuning, bench tools & multi-day telemetry/haptic tools (`firmware/`, `data/`)
+- **Zero-lag cross-snap & steep `-Y` droop threshold (`ski_config.h`, `ski_plan_engine.h`):** Raised `kCrossYSplit` from `0.75f` to **`0.99f`** (preventing downward thumb droop during gloved hard turns from crossing into `SLOWER`), set **`SKI_CROSS_AVG_MS = 0`** so snapped axis pushes transmit immediately with zero running-average lag, unified telemetry and engine steering deadzone at `kSteerDeadzone = 0.20f`, and tightened `joystick_unwrap.h` rail-hold latch (`|v| >= 85`, `kWrapMaxHold = 2000` / `~10 s`).
+- **Live joystick bench tools (`firmware/tools/stick_view.py`, `stick_cal.py`, `Makefile`):** Added `make stick` (live Mac 2D stick/cross-snap visualizer) and `make stick-cal` (7-target guided matching benchmark logging `x` error, `y` margin, and accidental button presses).
+- **Sleep ACK handshake, flash safety & WAV header normalization (`guide.ino`, `ski_telemetry.h`, `gen_voice_header.py`, `skier.ino`):** Added `60 ms` sleep-frame retries (`300 ms` fast window, `10 s` `kSleepRadioMaxWaitMs` connected cap, immediate post-`300 ms` suspend when already disconnected) and checked `radio.resume()` rollback (`FLUSH_SLOW`, `RADIO_RESUME_FAIL`, `SLEEP_NO_ACK` fault codes); switched `LittleFS.begin(true)` to `LittleFS.begin(false)` (manual `LOG FORMAT` only); repacked canonical 44-byte PCM WAV headers (stripping `ffmpeg`/`afconvert` `JUNK`/`FLLR` chunks so `M5.Speaker.playWav()` plays all 30 clips reliably); remapped skier ports (`CN1` chest L+R, `CN2` right arm, `CN3` left arm upper+lower, `CN4` spare) with an 8-position power-on self-check sweep.
+- **Dual-phone Skier + Guide `.slopes` GPS pairing & effective-command tables (`data/align_slopes.py`, `data/export_clean_tables.py`):** Paired separate Skier and Guide `.slopes` archives (computing live `guide_skier_dist_m` separation and detecting physical ski turns directly on the blind Skier's GPS track on Dec 24 & Dec 26), automatically isolated prior-day LittleFS carryover sessions, fixed blank-battery / GPS-dropout / `m_sub` edge cases, and added `effective_cmd_type` / `effective_cmd_subtype` columns preserving both raw controller inputs and effective signals (such as `STOP` repurposed as `STEER:RIGHT` while right chest was unplugged on Dec 24 `Run 2`).
+- **Skier body + front/back controller haptic visualizer (`data/visualize_skier_haptics.py`, `data/_macos_haptic_movie.m`):** Interactive offline HTML player, static multi-panel PNG generator, and macOS CoreGraphics/AVFoundation `.mp4` / ProRes-4444 alpha `.mov` & camera-overlay renderer showing the 5 VibraForge actuators, signal banner, front/back handheld button/thumbstick state, and rolling duty waveforms from any raw or aligned guide log (`29/29` Python unit tests passing).
 
 ---
 

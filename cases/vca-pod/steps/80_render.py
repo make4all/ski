@@ -149,6 +149,12 @@ def run(_context: str):
     want = set(s for s in ARGS.get('shots', '').split(',') if s)
     folder = out_dir('renders')
     vp = app.activeViewport
+    if vp is None and app.activeDocument is not None:
+        app.activeDocument.activate()
+        adsk.doEvents()
+        vp = app.activeViewport
+    if vp is None:
+        raise RuntimeError('Fusion has no active viewport (is the Design window minimized or hidden behind the Home tab?).')
     occs = [o for o in root.occurrences]
     before = {o.fullPathName: o.isLightBulbOn for o in occs}
     cam0 = vp.camera
