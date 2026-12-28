@@ -57,7 +57,7 @@ STEER_NAMES = {1: "RABBIT", 2: "SWIPE", 3: "2-ARM", 4: "PHANTOM", 5: "DYN-PAN", 
 STOP_BTN_NAMES = {1: "STICK_CLK", 2: "FRONT_M5"}
 ESTOP_MODE_NAMES = {1: "BOTH_BK_ON", 2: "BOTH_BK_OFF", 3: "LATCH_5S"}
 SPEED_NAMES = {1: "SPLIT_HI/LO", 2: "2-MTR_SPLIT", 3: "SPLIT_RAMP", 4: "SPLIT_PULSE"}
-FALL_NAMES = {1: "OFF", 2: "IMPACT", 3: "FREEFALL", 4: "IMP+STILL", 5: "SPIN+IMP", 6: "VERT_DROP"}
+FALL_NAMES = {1: "OFF", 2: "IMPACT", 3: "FREEFALL", 4: "IMP+STILL", 5: "SPIN+IMP", 6: "VERT_DROP", 7: "SKI+FALL"}
 
 CFG_EVENTS = {0: "ENTER", 1: "CHANGE", 2: "SAVED", 3: "TIMEOUT"}
 SLEEP_EVENTS = {0: "PROMPT", 1: "SLEEP_GUIDE", 2: "SLEEP_SKIER", 3: "WAKE_GUIDE", 4: "WAKE_SKIER"}
@@ -273,9 +273,13 @@ def decode_records(
     skipped += n - pos
 
     # Build per-session wall-clock anchors from TIME_SYNC or BOOT epoch (or evening pull anchor).
+    # Each record uses the TIME_SYNC nearest to it. The phone app stores the sync's milliseconds in
+    # p2; laptop syncs leave p2 = 0. Keep this in step with app/lib/core/log_record.dart.
+    session_syncs: Dict[int, List[Tuple[int, int, int, int]]] = defaultdict(list)  # sid -> (ts_ms, epoch_s, tz_s, ms)
     session_anchors: Dict[int, Tuple[int, int, int]] = {}  # sid -> (ref_ts_ms, epoch_s, tz_s)
-    for rtype, _flags, sid, _aux, ts_ms, p0, p1, _p2 in raw_recs:
+    for rtype, _flags, sid, _aux, ts_ms, p0, p1, p2 in raw_recs:
         if rtype == 2 and p0 > 1700000000:  # TIME_SYNC
+            session_syncs[sid].append((ts_ms, p0, p1, p2 if 0 <= p2 < 1000 else 0))
             session_anchors[sid] = (ts_ms, p0, p1)
         elif rtype == 1 and p0 > 1700000000 and sid not in session_anchors:  # BOOT with synced epoch
             session_anchors[sid] = (ts_ms, p0, 0)
@@ -294,7 +298,10 @@ def decode_records(
         if not anc:
             return "", ""
         ref_ms, ep_s, tz_s = anc
-        t_s = ep_s + (ts_ms - ref_ms) / 1000.0
+        sync_ms = 0
+        if session_syncs.get(sid):
+            ref_ms, ep_s, tz_s, sync_ms = min(session_syncs[sid], key=lambda s: abs(s[0] - ts_ms))
+        t_s = ep_s + (ts_ms - ref_ms + sync_ms) / 1000.0
         tz = dt.timezone(dt.timedelta(seconds=tz_s))
         return dt.datetime.fromtimestamp(t_s, tz=tz).isoformat(timespec="milliseconds"), f"{t_s:.3f}"
 

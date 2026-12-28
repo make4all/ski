@@ -157,7 +157,7 @@ We reuse `ski_ctl::LogRecord` ([`firmware/libraries/SkiControl/src/ski_telemetry
   3. **`On-Command / Daily Download`** *(v1 default; lowest battery, <1%/day)* — StickS3 buffers to 1.5 MB LittleFS with BLE completely off until `BtnB` is pressed. *Capacity needs checking: earlier estimates said 3–5 ski days, but at 38,170 records/day (the UI spec's Dec 26 example, ~916 KB) it is about 1.5 days.*
   4. **`Off`** — Logging disabled.
 - **Phone Alerts (v2; Haptic + Optional Audio — requires `Smart Continuous`):**
-  - **Locked phone:** iOS is not expected to play custom `CoreHaptics` patterns in the background. Prototype on a locked iPhone first. The likely fallback is a count of standard notification buzzes, which Focus or notification settings may mute. The skier cannot read alert text on the slopes, so the count must carry the meaning.
+  - **Locked phone:** tested on an iPhone 14 on 2026-12-28. Notifications `1 s` or `2 s` apart are felt as one buzz; `4 s` apart they stay separate. Direct vibration (`AudioServices`) `1 s` apart also stays separate, needs no notification permission, and is what the app uses. It works only while the app is running, so it still has to be tested when Bluetooth wakes the app after a long time in a pocket. Notifications `4 s` apart are the backup. The skier cannot read alert text on the slopes, so the count must carry the meaning.
   - **Alerts-off state:** force-quitting the app generally stops background Bluetooth relaunch, so the app must show when alerts cannot be delivered.
   - **Skier Disconnect Alarm:** Strong repeating iPhone buzz + optional siren sound (never relies on audio alone). Background delivery depends on the prototype above.
   - **Low Battery & Stick Fault Alerts:** Distinct haptic patterns + optional spoken/tone alert.
@@ -173,6 +173,8 @@ We reuse `ski_ctl::LogRecord` ([`firmware/libraries/SkiControl/src/ski_telemetry
 ---
 
 ## 7. StickS3 ↔ Flutter BLE GATT Protocol
+
+> Exact byte layouts, as the app implements them: [`ble-protocol.md`](ble-protocol.md). Where the two differ, that file wins.
 
 Use **NimBLE-Arduino** on the StickS3 with a single custom GATT service:
 - **Device Name:** `SkiGuide-<last4MAC>` (e.g., `SkiGuide-A3F2`) so multiple guide units / spares are distinguishable.
@@ -225,7 +227,7 @@ Full screen wireframes, DeafBlind accessibility requirements (iOS VoiceOver, ref
 ## 10. Implementation Phases
 
 - **Phase 0 — Locked-iPhone Prototype, Firmware Defaults & NimBLE Integration:**
-  - **First, a locked-iPhone prototype:** background reconnect after hours in a pocket, **a real 500 KB–1 MB bulk transfer + resume-from-`byte_offset` across iOS background suspension**, buzz counts (**2** = done, **5** = problem) verified against iOS's default notification vibration pattern through ski clothes, Focus/Silent mode, force-quit, and restart before first unlock. The v1 slopes flow depends on this.
+  - **First, a locked-iPhone prototype:** background reconnect after hours in a pocket, **a real 500 KB–1 MB bulk transfer + resume-from-`byte_offset` across iOS background suspension**, buzz counts (**2** = done, **5** = problem) felt and counted through ski clothes (direct vibration works on a locked iPhone 14 in a 10 s test, 2026-12-28), Focus/Silent mode, force-quit, and restart before first unlock. The v1 slopes flow depends on this.
   - Update `ski_config.h` defaults to Dec 26 values (`RABBIT2`, `FRONT_M5`, `BOTH_BK_ON`, `2-MTR_SPLIT`) with one-time NVS schema migration (`cfg_ver = 2`). Set fall detection to `7` (`SKI+FALL`) once it is implemented, following [`fall-detection-plan.md`](fall-detection-plan.md); until then leave it unchanged.
   - **Keep Setup Mode for now.** Move its entry so it does not clash with the new `BtnB` actions during development.
   - Add the bonded NimBLE GATT service (`STATUS`, `CONFIG`, `COMMAND`, `LOG_DATA`), stopped-only and lock checks, log file rotation, and granular logging toggles in `ski_telemetry.h`.
@@ -234,7 +236,7 @@ Full screen wireframes, DeafBlind accessibility requirements (iOS VoiceOver, ref
   - Packages: `flutter_blue_plus`, `share_plus`, `archive`, `vibration` / `CoreHaptics` channel for in-app haptic patterns.
   - **Skier reviews** the Braille wording, haptic patterns and pairing flow before the screens are finalized, then tests them on a real iPhone and Braille display.
   - Pairing for two phones, automatic `TIME_SYNC`, read/write `CONFIG`, status card, `LOG_DATA` download with CRC32 verification + optional flash clear, and `.zip` export via iOS Share Sheet & Files app.
-  - Slopes reconnect: `UIBackgroundModes: bluetooth-central`, CoreBluetooth state restoration, automatic sync, and buzz-count notifications.
+  - Slopes reconnect: `UIBackgroundModes: bluetooth-central`, CoreBluetooth state restoration, automatic sync, and counted buzzes on the locked phone.
   - Diagnostics sheet (skier demo, simulate link loss).
   - Update `pull_logs.py` for millisecond time sync. The Dart decoder must also handle `kImuBurst` and `kFaultFallShadow`, and keep unknown record types in `ski_log.bin` rather than dropping them.
   - **Then** remove the 5-step Setup Mode & setup WAVs, once the app can change every setting, and update the ESP32-S3 partition table (`partitions.csv`) to expand LittleFS (e.g., to 2.5–3 MB).

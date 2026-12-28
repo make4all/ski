@@ -1,0 +1,240 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+
+import '../core/log_record.dart';
+import '../core/summary.dart';
+
+/// One downloaded stick file.
+class SavedFile {
+  SavedFile(this.stickId, this.fileId, this.size, this.crc, this.savedAt);
+  final String stickId;
+  final int fileId, size, crc;
+  final DateTime savedAt;
+
+  Map<String, Object> toJson() =>
+      {'stick': stickId, 'file': fileId, 'size': size, 'crc': crc, 'saved': savedAt.toIso8601String()};
+  static SavedFile fromJson(Map<String, dynamic> j) => SavedFile(j['stick'] as String, j['file'] as int,
+      j['size'] as int, j['crc'] as int, DateTime.parse(j['saved'] as String));
+}
+
+/// Logs from one stick on one local day.
+class LogDay {
+  LogDay(this.stickId, this.day, this.data, this.anchors, {required this.timeKnown, required this.exported});
+  final String stickId;
+
+  /// `2026-12-28`
+  final String day;
+  final Uint8List data;
+  final TimeAnchors anchors;
+
+  /// False when the stick never got the time; [day] is then the download date.
+  final bool timeKnown;
+  final bool exported;
+
+  String get key => '$stickId $day';
+  int get recordCount => data.length ~/ recordSize;
+  DecodedLog decode() => decodeLog(data, anchors: anchors);
+}
+
+/// Everything the app keeps on the phone, as plain files under [root].
+class LogStore {
+  LogStore(this.root);
+
+  final Directory root;
+  final files = <SavedFile>[];
+  final _exported = <String>{};
+  Map<String, dynamic> settings = {};
+
+  File get _index => File('${root.path}/index.json');
+  File _bin(String stick, int id) => File('${root.path}/$stick/${id.toString().padLeft(5, '0')}.bin');
+  File _part(String stick, int id, int size) => File('${root.path}/$stick/$id-$size.part');
+
+  Future<void> load() async {
+    await root.create(recursive: true);
+    if (!await _index.exists()) return;
+    final j = jsonDecode(await _index.readAsString()) as Map<String, dynamic>;
+    files.addAll((j['files'] as List).map((f) => SavedFile.fromJson(f as Map<String, dynamic>)));
+    _exported.addAll((j['exported'] as List).cast());
+    settings = (j['settings'] as Map).cast();
+  }
+
+  Future<void> saveIndex() => _replace(
+      _index,
+      utf8.encode(jsonEncode({
+        'files': [for (final f in files) f.toJson()],
+        'exported': _exported.toList(),
+        'settings': settings,
+      })));
+
+  /// Writes beside the target, flushes to storage, then renames, so a crash
+  /// leaves either the old file or the new one.
+  static Future<void> _replace(File target, List<int> bytes) async {
+    await target.parent.create(recursive: true);
+    final tmp = File('${target.path}.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    await tmp.rename(target.path);
+  }
+
+  SavedFile? find(String stick, int id, int size) {
+    for (final f in files) {
+      if (f.stickId == stick && f.fileId == id && f.size == size) return f;
+    }
+    return null;
+  }
+
+  /// Bytes already downloaded of an interrupted file, cut to whole records.
+  Future<Uint8List> partial(String stick, int id, int size) async {
+    final f = _part(stick, id, size);
+    if (!await f.exists()) return Uint8List(0);
+    final b = await f.readAsBytes();
+    if (b.length > size) return Uint8List(0);
+    return Uint8List.sublistView(b, 0, b.length - b.length % recordSize);
+  }
+
+  Future<void> savePartial(String stick, int id, int size, List<int> bytes) =>
+      _replace(_part(stick, id, size), bytes);
+
+  Future<void> dropPartial(String stick, int id, int size) async {
+    final f = _part(stick, id, size);
+    if (await f.exists()) await f.delete();
+  }
+
+  Future<SavedFile> saveComplete(String stick, int id, Uint8List bytes, int crc) async {
+    await _replace(_bin(stick, id), bytes);
+    // A stick whose memory was erased can reuse a file number.
+    files.removeWhere((f) => f.stickId == stick && f.fileId == id);
+    final s = SavedFile(stick, id, bytes.length, crc, DateTime.now());
+    files.add(s);
+    await saveIndex();
+    await dropPartial(stick, id, bytes.length);
+    return s;
+  }
+
+  /// Groups stored records by stick and by the day each session began.
+  Future<List<LogDay>> days() async {
+    final out = <LogDay>[];
+    for (final stick in {for (final f in files) f.stickId}) {
+      final parts = await _split(stick);
+      for (final e in parts.days.entries) {
+        out.add(LogDay(stick, e.key.$1, e.value.toBytes(), parts.anchors,
+            timeKnown: e.key.$2, exported: _exported.contains('$stick ${e.key.$1}')));
+      }
+    }
+    out.sort((a, b) => b.day.compareTo(a.day));
+    return out;
+  }
+
+  Future<({Map<(String, bool), BytesBuilder> days, TimeAnchors anchors, Map<int, (String, bool)> sessionDay})>
+      _split(String stick) async {
+    final mine = files.where((f) => f.stickId == stick).toList()
+      ..sort((a, b) => a.fileId.compareTo(b.fileId));
+    final anchors = TimeAnchors();
+    final loaded = <(SavedFile, List<(int?, Uint8List)>)>[];
+    for (final f in mine) {
+      final bin = _bin(stick, f.fileId);
+      if (!await bin.exists()) continue;
+      final pieces = splitRecords(await bin.readAsBytes());
+      for (final (sid, b) in pieces) {
+        if (sid != null) anchors.add(RawRecord.read(ByteData.sublistView(b), 0));
+      }
+      loaded.add((f, pieces));
+    }
+    final sessionDay = <int, (String, bool)>{};
+    final days = <(String, bool), BytesBuilder>{};
+    for (final (f, pieces) in loaded) {
+      int? last;
+      for (final (sid, b) in pieces) {
+        final s = sid ?? last;
+        if (sid != null) {
+          last = sid;
+          sessionDay.putIfAbsent(sid, () {
+            final ts = RawRecord.read(ByteData.sublistView(b), 0).tsMs;
+            final a = anchors.nearest(sid, ts);
+            return a == null ? (isoLocalDate(f.savedAt), false) : (a.dayAt(ts), true);
+          });
+        }
+        final key = s == null ? (isoLocalDate(f.savedAt), false) : sessionDay[s]!;
+        (days[key] ??= BytesBuilder(copy: false)).add(b);
+      }
+    }
+    return (days: days, anchors: anchors, sessionDay: sessionDay);
+  }
+
+  /// Removes one day's records from the phone. File numbers are remembered so
+  /// a later sync does not bring them back.
+  Future<void> deleteDay(LogDay d) async {
+    final split = await _split(d.stickId);
+    final target = (d.day, d.timeKnown);
+    for (final f in files.where((f) => f.stickId == d.stickId)) {
+      final bin = _bin(f.stickId, f.fileId);
+      if (!await bin.exists()) continue;
+      final keep = BytesBuilder(copy: false);
+      int? last;
+      for (final (sid, b) in splitRecords(await bin.readAsBytes())) {
+        last = sid ?? last;
+        final day = last == null ? (isoLocalDate(f.savedAt), false) : split.sessionDay[last];
+        if (day != target) keep.add(b);
+      }
+      if (keep.isEmpty) {
+        await bin.delete();
+      } else {
+        await _replace(bin, keep.takeBytes());
+      }
+    }
+    _exported.remove(d.key);
+    await saveIndex();
+  }
+
+  Future<void> markExported(LogDay d) async {
+    _exported.add(d.key);
+    await saveIndex();
+  }
+}
+
+/// Splits a file into whole records, each with its session number, and any
+/// damaged bytes (session null), so nothing is lost.
+List<(int?, Uint8List)> splitRecords(Uint8List b) {
+  final out = <(int?, Uint8List)>[];
+  final v = ByteData.sublistView(b);
+  var pos = 0, bad = 0;
+  void flush() {
+    if (pos > bad) out.add((null, Uint8List.sublistView(b, bad, pos)));
+  }
+
+  while (pos + recordSize <= b.length) {
+    if (b[pos] == logMagic && b[pos + 1] == logVersion) {
+      flush();
+      out.add((v.getUint16(pos + 4, Endian.little), Uint8List.sublistView(b, pos, pos + recordSize)));
+      pos += recordSize;
+      bad = pos;
+    } else {
+      pos++;
+    }
+  }
+  pos = b.length;
+  flush();
+  return out;
+}
+
+String isoLocalDate(DateTime t) =>
+    '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
+/// Builds the export zip and returns its name and contents.
+(String, Uint8List) buildExport(LogDay d, DateTime now) {
+  final log = d.decode();
+  final first = log.events.followedBy(log.heartbeats).map((r) => r['wall_time'] as String).firstWhere(
+      (w) => w.isNotEmpty,
+      orElse: () => '');
+  final time = first.isEmpty ? 'no-time' : first.substring(11, 19).replaceAll(':', '');
+  final a = Archive();
+  void add(String name, List<int> bytes) => a.addFile(ArchiveFile.bytes(name, bytes));
+  add('ski_log.bin', d.data);
+  add('events.csv', utf8.encode(toCsv(eventCols, log.events)));
+  add('heartbeats.csv', utf8.encode(toCsv(heartbeatCols, log.heartbeats)));
+  if (log.bursts.isNotEmpty) add('imu_bursts.csv', utf8.encode(toCsv(burstCols, log.bursts)));
+  add('summary.md', utf8.encode(buildSummary(log, generated: now.toIso8601String().substring(0, 19))));
+  return ('ski_${d.stickId}_${d.day}_$time.zip', ZipEncoder().encodeBytes(a));
+}

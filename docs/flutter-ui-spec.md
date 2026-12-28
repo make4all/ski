@@ -19,12 +19,12 @@ This app will be used by **both the guide and the skier (who is DeafBlind)**, so
      - **v1 — Done (H1):** 2 buzzes (S2).
      - **v1 — Phone connected (H2, app open only):** 1 buzz (S1). *Dropped for background auto-syncs on a locked phone so a quick sync never merges into a false error count.*
      - **v1 — Error / refused (H3):** 5 buzzes (S3).
-     - **v1 — Searching (H4):** 1 light tick every `2 s`.
+     - **v1 — Searching (H4):** 1 short full-strength pulse (`120 ms`) every `2 s`. A light tick could not be felt (iPhone 14, 2026-12-28).
      - **v2 — Skier link lost (H5):** 5 fast strong pulses (`100 ms ON / 60 ms OFF`), repeating after `600 ms` until the link recovers or it is dismissed.
      - **v2 — Skier link back (H6):** 1 buzz, the same as phone connected.
      - **v2 — Low battery (H7; `< 20%` / `< 10%`):** strong → medium → weak, 3 times, matching the shirt's low-battery cue.
      - **v2 — Stick / button fault (H8):** 1 long (`600 ms`), 2 short, repeated 3 times.
-   - **Locked phone (v1 and v2):** on the slopes the skier has only phone buzzes: no screen reader, Braille or sound. H4, H5, H7 and H8 apply only when the app is open. For background auto-syncs, `S1` (connect) is omitted and the phone buzzes only the final outcome using standard buzzes about 1 s apart: **2** = done (S2), **5** = problem (S3). With the app open, **1** = connected (S1), **2** = done (S2), **5** = problem (S3). v2 adds link lost as 1 buzz every second for 10 s (S4). Prototype on a locked iPhone first.
+   - **Locked phone (v1 and v2):** on the slopes the skier has only phone buzzes: no screen reader, Braille or sound. H4, H5, H7 and H8 apply only when the app is open. For background auto-syncs, `S1` (connect) is omitted and the phone buzzes only the final outcome using direct vibration about 1 s apart, not notifications, which iOS merges into one buzz: **2** = done (S2), **5** = problem (S3). With the app open, **1** = connected (S1), **2** = done (S2), **5** = problem (S3). v2 adds link lost as 1 buzz every second for 10 s (S4). Prototype on a locked iPhone first.
    - **Alerts-off state (v2):** when alerts cannot be delivered, say so in the status line (`"Alerts off. Stick not connected"`).
    - v2 alerts work in **Haptic Only** mode (default-friendly for DeafBlind users) or **Haptic + Audio** mode (siren/chime routed via `AVAudioSession` playback / Bluetooth helmet speakers).
 3. **Glove-Friendly & Snow-Glare Readable:**
