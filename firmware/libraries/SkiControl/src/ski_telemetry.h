@@ -21,7 +21,7 @@ namespace ski_ctl {
 
 constexpr uint8_t kLogMagic = 0x53;    // 'S'
 constexpr uint8_t kLogVersion = 1;
-constexpr uint32_t kLogFwTag = 20261226;
+constexpr uint32_t kLogFwTag = 20261228;
 
 enum class RecType : uint8_t {
   kBoot = 1,
@@ -66,6 +66,18 @@ enum LinkEvent : uint8_t {
   kLinkSkierReboot = 6,
   kLinkPairFallback = 7,
   kLinkPeerLearned = 8,
+  kLinkPhoneOn = 9,   // Bluetooth on: p0 = 1 if a new phone may pair
+  kLinkPhoneOff = 10,  // Bluetooth off: p0 = ms on, p1 = why (PhoneOff), p2 = ms it took to stop
+};
+
+// p1 of kLinkPhoneOff.
+enum PhoneOff : uint8_t {
+  kPhoneOffSkiing = 0,   // a skiing control was used
+  kPhoneOffDone = 1,     // every phone finished
+  kPhoneOffTimeout = 2,  // nobody connected in time
+  kPhoneOffButton = 3,   // side button
+  kPhoneOffCommand = 4,  // demo or simulated link loss asked for by the app
+  kPhoneOffFailed = 5,   // Bluetooth did not start
 };
 
 enum FaultEvent : uint8_t {
@@ -90,6 +102,7 @@ enum DemoLogEvent : uint8_t {
   kDemoExitSkier = 3,
   kDemoCompleted = 4,
   kDemoRefusedBusy = 5,
+  kDemoStartApp = 6,
 };
 
 enum EstopSource : uint8_t {
@@ -198,6 +211,16 @@ class TelemetryTracker {
   void setImuLoggingEnabled(bool enabled) { imu_logging_enabled_ = enabled; }
   bool imuLoggingEnabled() const { return imu_logging_enabled_; }
 
+  // Log settings from the phone app. Off = record nothing at all. The three streams can be switched
+  // off one by one; boot, time sync, settings, link, sleep, fault, E-Stop and power-off always stay.
+  void setEnabled(bool enabled) { enabled_ = enabled; }
+  bool isEnabled() const { return enabled_; }
+  void setStreams(bool commands, bool heartbeats, uint32_t heartbeat_ms) {
+    log_commands_ = commands;
+    log_heartbeats_ = heartbeats;
+    heartbeat_ms_ = heartbeat_ms;
+  }
+
   size_t queuedCount() const { return count_; }
   uint32_t droppedCount() const { return dropped_; }
   uint32_t totalLogged() const { return total_logged_; }
@@ -223,7 +246,11 @@ class TelemetryTracker {
   // Push a raw record into the RAM ring buffer.
   bool push(RecType type, uint8_t flags, uint16_t aux, uint32_t ts_ms,
             int32_t p0 = 0, int32_t p1 = 0, int32_t p2 = 0) {
-    if (paused_) return false;
+    if (paused_ || !enabled_) return false;
+    if (!log_commands_ && (type == RecType::kSteer || type == RecType::kSpeed ||
+                           type == RecType::kStop || type == RecType::kCheck)) {
+      return false;
+    }
     if (count_ >= kQueueCapacity) {
       dropped_++;
       return false;
@@ -252,8 +279,8 @@ class TelemetryTracker {
          static_cast<int32_t>(kLogFwTag));
   }
 
-  void logTimeSync(uint32_t now_ms, int32_t epoch_s, int32_t tz_offset_s) {
-    push(RecType::kTimeSync, 0, 0, now_ms, epoch_s, tz_offset_s, 0);
+  void logTimeSync(uint32_t now_ms, int32_t epoch_s, int32_t tz_offset_s, uint16_t epoch_ms = 0) {
+    push(RecType::kTimeSync, 0, 0, now_ms, epoch_s, tz_offset_s, epoch_ms);
   }
 
   void logConfig(uint32_t now_ms, ConfigEvent ev, uint16_t modes, uint8_t step,
@@ -569,10 +596,19 @@ class TelemetryTracker {
     }
   }
 
+  // The guide put both units to sleep to turn Bluetooth on.
+  void onPhoneSleep(uint32_t now_ms, uint16_t modes) {
+    flushOpenGestures(now_ms, modes);
+    sleep_started_ms_ = now_ms;
+    have_sleep_start_ = true;
+    logSleep(now_ms, kSleepGuide, modes, 0, last_batt_pct_x10_);
+  }
+
   // Emit periodic 5 s (awake) / 30 s (sleeping) heartbeat if due. Returns true when emitted.
   bool maybeEmitHeartbeat(const HeartbeatInput& hb) {
     if (hb.batt_pct >= 0) last_batt_pct_x10_ = hb.batt_pct * 10;
-    const uint32_t period = hb.sleeping ? kHeartbeatSleepMs : kHeartbeatAwakeMs;
+    if (!log_heartbeats_) return false;
+    const uint32_t period = hb.sleeping ? kHeartbeatSleepMs : heartbeat_ms_;
     if (have_hb_ && static_cast<int32_t>(hb.now_ms - last_hb_ms_) < static_cast<int32_t>(period)) {
       return false;
     }
@@ -726,6 +762,10 @@ class TelemetryTracker {
   uint16_t session_id_ = 0;
   bool paused_ = false;
   bool imu_logging_enabled_ = true;
+  bool enabled_ = true;
+  bool log_commands_ = true;
+  bool log_heartbeats_ = true;
+  uint32_t heartbeat_ms_ = kHeartbeatAwakeMs;
 
   // Steering gesture state
   int8_t steer_dir_ = 0;

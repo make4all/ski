@@ -227,6 +227,7 @@ Full screen wireframes, DeafBlind accessibility requirements (iOS VoiceOver, ref
 ## 10. Implementation Phases
 
 - **Phase 0 — Locked-iPhone Prototype, Firmware Defaults & NimBLE Integration:**
+  - **Status 2026-12-28:** the firmware items below are written on the `flutter-app` branch and build for the StickS3, but have not run on a real stick. Next: [`ble-bench-test.md`](ble-bench-test.md). Setup Mode moved to *hold the side button while turning the guide on*.
   - **First, a locked-iPhone prototype:** background reconnect after hours in a pocket, **a real 500 KB–1 MB bulk transfer + resume-from-`byte_offset` across iOS background suspension**, buzz counts (**2** = done, **5** = problem) felt and counted through ski clothes (direct vibration works on a locked iPhone 14 in a 10 s test, 2026-12-28), Focus/Silent mode, force-quit, and restart before first unlock. The v1 slopes flow depends on this.
   - Update `ski_config.h` defaults to Dec 26 values (`RABBIT2`, `FRONT_M5`, `BOTH_BK_ON`, `2-MTR_SPLIT`) with one-time NVS schema migration (`cfg_ver = 2`). Set fall detection to `7` (`SKI+FALL`) once it is implemented, following [`fall-detection-plan.md`](fall-detection-plan.md); until then leave it unchanged.
   - **Keep Setup Mode for now.** Move its entry so it does not clash with the new `BtnB` actions during development.

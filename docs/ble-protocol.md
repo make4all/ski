@@ -1,8 +1,8 @@
 # Stick ↔ Phone Bluetooth Protocol (version 1)
 
-**Status:** implemented in the app ([`app/lib/core/protocol.dart`](../app/lib/core/protocol.dart)). **Not yet in the stick firmware.** Change this file, the app and the firmware together.
+**Status:** implemented in the app ([`app/lib/core/protocol.dart`](../app/lib/core/protocol.dart)) and the stick firmware ([`ski_phone.h`](../firmware/libraries/SkiControl/src/ski_phone.h), [`phone_link.h`](../firmware/guide/phone_link.h)). **The two have not been tested together on real hardware yet:** see [`ble-bench-test.md`](ble-bench-test.md). Change this file, the app and the firmware together.
 
-`app/lib/link/practice_transport.dart` is a working stand-in stick that follows this file. The firmware should behave the same way.
+`app/lib/link/practice_transport.dart` is a stand-in stick that follows this file.
 
 All numbers are little-endian. Rules for when Bluetooth may run (stopped only, any skiing control ends it) are in [`flutter-app-plan.md`](flutter-app-plan.md) §3 and §5.
 
@@ -10,6 +10,8 @@ All numbers are little-endian. Rules for when Bluetooth may run (stopped only, a
 
 - Advertised name: `SkiGuide-` plus the last 4 characters of the stick's address, such as `SkiGuide-A3F2`. The advertisement must include the service UUID, because iOS only finds the stick in the background that way.
 - Every channel requires an encrypted, bonded connection.
+- **The app must read `STATUS` before it subscribes to anything.** That read makes iOS ask to pair a new phone. The stick's Bluetooth library accepts a subscription without encryption, so subscribing first would not.
+- The stick offers bonding only in the 60 s after a 5 s hold, and for one new phone. A phone that has not signed in within 10 s is disconnected.
 
 | Channel | UUID | Properties |
 |---|---|---|
@@ -70,7 +72,7 @@ Phone writes `[code, arguments…]`. The stick answers `[code | 0x80, result, pa
 | `0x09` | `SET_ROLE` | u8: 1 skier, 2 guide | |
 | `0x0A` | `GET_INFO` | | See below |
 | `0x0B` | `FORGET_PHONE` | u8 slot | |
-| `0x0C` | `DONE` | | Bluetooth turns off once no phone is syncing |
+| `0x0C` | `DONE` | | See below |
 | `0x20` | Answer to a `CONFIG` write; never sent by the phone | | |
 
 `0x08`–`0x0C` are additions to the table in the plan. They cover the stick name, phone role, paired phone list and "turn Bluetooth off now", which the plan describes without giving them a command.
@@ -82,6 +84,10 @@ Phone writes `[code, arguments…]`. The stick answers `[code | 0x80, result, pa
 **`LIST_FILES` payload:** u8 total files, u8 index of the first entry, then 7 bytes for each: u16 file, u32 size, u8 bits (0 skier's phone has it, 1 guide's phone has it). Send several answers if they do not fit in one. First close the active log file if it is not empty.
 
 **`CLEAR_LOGS` means "this phone has saved this file".** The stick checks size and CRC-32 and records it for that phone's role. It deletes the file only if **all** are true: the phone is the skier's, clear after sync is on, and no other phone is downloading it.
+
+"Downloading it" includes a guide's phone that still may: files the guide's phone lacks are kept until that phone has finished, or until the 60 s window closes if it never connects.
+
+**`DONE`:** Bluetooth turns off when every paired phone has sent it. Until then, or until the 60 s window closes, the stick keeps a finished phone connected; otherwise iOS would reconnect it at once and it would sync again. An app that disconnects by itself must wait 70 s before it asks iOS to reconnect. A phone that does nothing for 10 minutes counts as finished.
 
 **`START_DEMO`, `SIMULATE_LINK_LOSS`:** answer, disconnect the phones, restore ESP-NOW, then run.
 

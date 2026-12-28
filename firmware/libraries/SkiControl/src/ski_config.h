@@ -115,15 +115,18 @@ constexpr uint8_t kDutyRabbitLow = 14;  // 77% amplitude (all-clear chest double
 constexpr uint8_t kDutyStrong = 15;     // 100% amplitude (chest steering peak, Slower, Stop, E-Stop, Alarm)
 
 // ---------------------------------------------------------------------
-// 2. SETUP MODE DEFAULTS (all editable on StickS3 via side BtnB & saved in NVS)
+// 2. SETUP MODE DEFAULTS (editable in the phone app, or in Setup Mode; saved in NVS)
 // ---------------------------------------------------------------------
+// These are the settings in use at the end of 2026-12-26. Raising kSettingsVersion makes every guide
+// unit take the four control defaults below once, on its next start (fall mode is left alone).
+constexpr uint8_t kSettingsVersion = 2;
 // Step 1 — Steering Style:   1=RABBIT (HaptiX), 2=SWIPE, 3=2-ARM, 4=PHANTOM (Seiler),
 //                            5=DYN-PAN (Eguchi), 6=RABBIT2 (fast/soft merging rabbit),
 //                            7=1-SIDE (pure single-side chest pulse: freq + intensity ramp)
-constexpr uint8_t kDefaultSteerMode = 1;
+constexpr uint8_t kDefaultSteerMode = 6;
 // Step 2 — Stop/E-Stop Btn:  1=STICK CLK (2x=Check/Sleep, Front M5=E-Stop)
 //                            2=FRONT M5  (2x=Check/Sleep, Stick Click=E-Stop)
-constexpr uint8_t kDefaultStopButton = 1;
+constexpr uint8_t kDefaultStopButton = 2;
 // Step 3 — E-Stop Behavior:  1=BOTH BK ON  (E-Stop button or Blue+Red; min 1 s buzz)
 //                            2=BOTH BK OFF (E-Stop on dedicated btn only; Blue+Red -> Slower)
 //                            (LATCH 5S is disabled: kNumEstopModes = 2 in ski_plan_engine.h)
@@ -133,7 +136,7 @@ constexpr uint8_t kDefaultEstopMode = 1;
 //                            2=2-MTR SPLIT (pure d15 positional pulses: 2x lower Faster / 1x upper Slower)
 //                            3=SPLIT RAMP  (d0 -> d15 lower Faster / d15 -> d0 upper Slower)
 //                            4=SPLIT PULSE (accelerando lower Faster / ritardando upper Slower)
-constexpr uint8_t kDefaultSpeedMode = 1;
+constexpr uint8_t kDefaultSpeedMode = 2;
 // Step 5 — Fall Detection:   1=OFF, 2=IMPACT, 3=FREEFALL, 4=IMP+STILL, 5=SPIN+IMP, 6=VERT DROP
 constexpr uint8_t kDefaultFallMode = 1;
 
@@ -149,6 +152,19 @@ constexpr uint32_t kSetupTimeoutMs = 20000;
 constexpr bool kDualBtnSwap = false;
 constexpr bool kJoystickFlipX = false;
 constexpr bool kJoystickFlipY = false;
+
+// Phone link (Bluetooth). Runs only while stopped, with the skier unit asleep and ESP-NOW off.
+constexpr uint32_t kPhoneWindowMs = 60000;       // how long a side-button press waits for phones
+constexpr uint32_t kPhoneSignInMs = 10000;       // a phone that has not proved it is paired by then is dropped
+constexpr uint32_t kPhoneIdleMs = 600000;        // connected but unused for this long = finished
+constexpr uint32_t kPhoneStatusMs = 5000;        // STATUS repeat, so iOS keeps the app running
+constexpr uint32_t kFakeLinkLossMs = 4000;       // "Simulate link loss" from the app: guide stops sending this long
+constexpr uint32_t kFakeLinkWaitMs = 10000;      // ... and gives up if the skier is not linked by then
+
+// Log files. The active log is closed into a numbered file at this size, so old files can be deleted
+// one at a time when flash is nearly full.
+constexpr uint32_t kLogFileBytes = 131040;       // 5460 records
+constexpr uint32_t kLogDeletePercent = 85;       // delete old files above this; IMU logging stops at 90%
 
 // Screen auto-off inside the ski case (press BtnB anytime to wake for 10 s).
 // Set kScreenAlwaysOn = true for bench testing.
@@ -212,7 +228,7 @@ constexpr uint32_t kPowerDoubleClickMs = 700;  // two presses this close togethe
 constexpr uint32_t kPowerHoldWarnMs = 600;     // power button held this long = program-mode warning beeps
 constexpr uint32_t kDisconnectBuzzMs = 2000;   // 2 s all-motors buzz on link loss (modes 1 & 2)
 constexpr uint32_t kJoystickFaultMs = 300;     // debounce I2C joystick errors before faulting
-constexpr uint32_t kLongPressMs = 1500;        // hold side BtnB to simulate link loss
+constexpr uint32_t kLongPressMs = 1500;        // Setup Mode: a side BtnB press longer than this is not "save"
 constexpr uint32_t kDoubleTapMs = 600;         // max gap between two Stop-button taps
 constexpr uint32_t kSweepStepMs = 180;         // buzz per motor during check sweep
 constexpr uint32_t kSleepTimeoutMs = 120000;              // 2 min idle (connected) -> auto-sleep guide + skier

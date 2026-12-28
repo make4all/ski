@@ -15,6 +15,7 @@
 #include "ski_config.h"
 #include "ski_demo.h"
 #include "ski_falls.h"
+#include "ski_phone.h"
 #include "ski_plan_engine.h"
 #include "ski_protocol.h"
 #include "ski_telemetry.h"
@@ -45,6 +46,13 @@ static int g_failed = 0;
       printf("  FAIL %s\n", #fn);                                                \
     }                                                                            \
   } while (0)
+
+// The modes these tests were written for (all 1), from before the defaults moved to the 2026-12-26 settings.
+static EngineConfig originalModes() {
+  EngineConfig c;
+  c.steer_mode = c.stop_button = c.estop_mode = c.speed_mode = c.fall_mode = 1;
+  return c;
+}
 
 static StepInput baseInput(uint32_t t, bool connected = true) {
   StepInput in;
@@ -375,7 +383,7 @@ static void test_steer2_motion_swipe() {
 }
 
 static void test_steer3_two_arm() {
-  EngineConfig cfg;
+  EngineConfig cfg = originalModes();
   cfg.steer_mode = 3;
   cfg.speed_mode = 2;  // 2-MTR SWIPE -> left steer targets left_arm_2 (wrist)
   PlanEngine eng(cfg);
@@ -535,7 +543,7 @@ static void test_steer_droop_immunity_soft_pos_y_and_hold_pulsing() {
   //    In-band downward thumb droop (y = -0.30 or -0.70) must produce the EXACT same motor duties
   //    and labels at every 5 ms tick over 1500 ms as a flat horizontal push (y = 0.0).
   for (uint8_t mode = 1; mode <= kNumSteerModes; ++mode) {
-    EngineConfig cfg;
+    EngineConfig cfg = originalModes();
     cfg.steer_mode = mode;
     PlanEngine eng_flat(cfg);
     PlanEngine eng_droop(cfg);
@@ -560,7 +568,7 @@ static void test_steer_droop_immunity_soft_pos_y_and_hold_pulsing() {
 
   // 2. "a little left" (x=-0.45 alone, y snapped to 0) produces gentler / partial cues in 2-ARM
   {
-    EngineConfig cfg;
+    EngineConfig cfg = originalModes();
     cfg.steer_mode = 3;  // 2-ARM: gentle d10 vs firm d13, pulsing at 220 ON / 160 OFF
     PlanEngine eng(cfg);
     StepInput soft = baseInput(100);
@@ -838,7 +846,7 @@ static void test_joystick_unwrap_real_flick_releases_latch() {
 }
 
 static void test_speed4_parking_sensor_accelerando_ritardando() {
-  EngineConfig cfg;
+  EngineConfig cfg = originalModes();
   cfg.steer_mode = 1;
   cfg.speed_mode = 4;  // 1-MTR PULSE
   PlanEngine eng(cfg);
@@ -1033,7 +1041,7 @@ static void test_alarm_mute() {
 
 static void test_estop_modes_default_and_latch_disabled() {
   // Mode 1: BOTH BK ON -> E-Stop on a click buzzes 1 s; a longer hold buzzes until release
-  EngineConfig c1;
+  EngineConfig c1 = originalModes();
   c1.estop_mode = 1;
   PlanEngine e1(c1);
   auto in = baseInput(0);
@@ -1074,7 +1082,7 @@ static void test_estop_modes_default_and_latch_disabled() {
   CHECK(disc.hasLabel("LINK LOST!") && allOff(disc));
 
   // Mode 2: 1S NO BK -> squeezing both back buttons slows down (Red wins)
-  EngineConfig c2;
+  EngineConfig c2 = originalModes();
   c2.estop_mode = 2;
   PlanEngine e2(c2);
   auto o2 = e2.step(in);
@@ -1083,7 +1091,7 @@ static void test_estop_modes_default_and_latch_disabled() {
   // LATCH 5S is disabled (kNumEstopModes == 2): a stale saved/configured 3 falls back to mode 1,
   // so a unit can never latch, lock out steering, or fire the 5 s alarm.
   CHECK(ski_ctl::kNumEstopModes == 2);
-  EngineConfig c3;
+  EngineConfig c3 = originalModes();
   c3.estop_mode = 3;
   PlanEngine e3(c3);
   CHECK(e3.estopMode() == 1 && !e3.isLatchedEstopMode());
@@ -1099,7 +1107,7 @@ static void test_estop_modes_default_and_latch_disabled() {
 static void test_sleep_check_sweep_and_remote_sync() {
   // 1. Default direct auto-sleep: 2 min (120 s) when connected, 3 min (180 s) when disconnected
   {
-    PlanEngine eng;  // default config: sleep_timeout_ms=120000, sleep_disconnected_timeout_ms=180000, prompt=0
+    PlanEngine eng(originalModes());  // default config: sleep_timeout_ms=120000, sleep_disconnected_timeout_ms=180000, prompt=0
     eng.step(baseInput(1000));
     CHECK(!eng.isSleeping());
 
@@ -1134,7 +1142,7 @@ static void test_sleep_check_sweep_and_remote_sync() {
   }
 
   // 2. Legacy opt-in prompt mode (when sleep_prompt_ms > 0) + regression checks for Bug #1 & Bug #2
-  EngineConfig cfg;
+  EngineConfig cfg = originalModes();
   cfg.sleep_timeout_ms = 5000;
   cfg.sleep_prompt_ms = 2000;
   PlanEngine eng(cfg);
@@ -1189,7 +1197,7 @@ static void test_sleep_check_sweep_and_remote_sync() {
 }
 
 static void test_setup_mode_5_steps_and_faults() {
-  PlanEngine eng;
+  PlanEngine eng(originalModes());
   eng.enterSetup(1000);
   CHECK(eng.isInSetup() && eng.setupStep() == 1);
 
@@ -1621,6 +1629,209 @@ static void test_sleep_auto_power_off_timer_and_telemetry() {
   CHECK(recs[1].p0 == 640 && recs[1].p1 == 3825 && recs[1].p2 == 220);
 }
 
+static void test_dec26_defaults_and_apply_modes() {
+  PlanEngine eng;
+  CHECK(eng.steerMode() == 6 && eng.stopButton() == 2 && eng.estopMode() == 1);
+  CHECK(eng.speedMode() == 2 && eng.fallMode() == 1);
+
+  // Settings from the phone arrive while both units are asleep, and must not wake them.
+  eng.forceSleep(1000);
+  eng.applyModes(2, 1, 2, 4, 3);
+  CHECK(eng.isSleeping());
+  CHECK(eng.steerMode() == 2 && eng.stopButton() == 1 && eng.estopMode() == 2);
+  CHECK(eng.speedMode() == 4 && eng.fallMode() == 3);
+}
+
+static void test_phone_layouts() {
+  const uint8_t check[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+  CHECK(phone::crc32Update(0, check, 9) == 0xCBF43926U);
+  CHECK(phone::crc32Update(phone::crc32Update(0, check, 4), check + 4, 5) == 0xCBF43926U);
+
+  phone::Status st;
+  st.sleeping = st.stopped = true;
+  st.fw_tag = 0x01352904;
+  st.session = 0x1234;
+  st.batt_pct = 84;
+  st.batt_mv = 3980;
+  st.temp_enc = encodeTempC(26.0f);
+  st.flash_used = 0x00012345;
+  st.flash_total = 1500000;
+  st.pending_records = 1420;
+  uint8_t b[phone::kStatusBytes];
+  phone::encodeStatus(st, b);
+  CHECK(b[0] == 1 && b[1] == 0x0A);
+  CHECK(phone::get32(b + 2) == 0x01352904U && b[2] == 0x04);  // little-endian
+  CHECK(phone::get16(b + 6) == 0x1234 && b[8] == 84 && phone::get16(b + 9) == 3980 && b[11] == 132);
+  CHECK(phone::get32(b + 12) == 0x12345U && phone::get32(b + 16) == 1500000U && phone::get32(b + 20) == 1420U);
+  st = phone::Status();
+  st.skier_linked = st.locked = st.skiing_resumed = true;
+  phone::encodeStatus(st, b);
+  CHECK(b[1] == 0x15 && b[8] == 255);
+
+  phone::Config c;
+  uint8_t cb[phone::kConfigBytes];
+  phone::encodeConfig(c, cb);
+  const uint8_t want[] = {1, 6, 2, 1, 2, 1, 1, 7, 5, 1, 0, 6};
+  CHECK(memcmp(cb, want, sizeof(want)) == 0);
+  phone::Config back;
+  cb[11] = 99;  // read-only byte is ignored
+  cb[8] = 30;
+  CHECK(phone::parseConfig(cb, sizeof(cb), back) && back.heartbeat_s == 30 && back.steer == 6);
+  CHECK(!phone::parseConfig(cb, 11, back));
+  const struct { int at; uint8_t v; } bad[] = {{0, 2}, {1, 0}, {1, 8}, {2, 3}, {3, 3}, {4, 5}, {5, 7},
+                                               {6, 2}, {7, 8}, {8, 10}, {9, 2}, {10, 2}};
+  for (const auto& x : bad) {
+    phone::encodeConfig(c, cb);
+    cb[x.at] = x.v;
+    CHECK(!phone::parseConfig(cb, sizeof(cb), back));
+  }
+
+  // MTU: 247 -> 10 records, 185 -> 7, before the phone agrees a size -> none.
+  CHECK(phone::recordsPerFrame(247) == 10 && phone::recordsPerFrame(185) == 7);
+  CHECK(phone::recordsPerFrame(23) == 0 && phone::recordsPerFrame(31) == 1 && phone::recordsPerFrame(512) == 10);
+  uint8_t end[phone::kDumpEndBytes];
+  phone::encodeDumpEnd(end, 0x0102, 48, 0xAABBCCDD);
+  const uint8_t wantEnd[] = {3, 2, 1, 48, 0, 0, 0, 0xDD, 0xCC, 0xBB, 0xAA};
+  CHECK(memcmp(end, wantEnd, sizeof(wantEnd)) == 0);
+}
+
+static void test_phone_lock_rules() {
+  phone::Config now, next;
+  next.steer = 2;
+  CHECK(phone::checkConfigWrite(now, next, true) == phone::kOk);
+  CHECK(phone::checkConfigWrite(now, next, false) == phone::kNotStopped);
+  now.locked = true;
+  CHECK(phone::checkConfigWrite(now, next, true) == phone::kLocked);  // unlock + change in one write
+  next = now;
+  next.locked = false;
+  CHECK(phone::checkConfigWrite(now, next, true) == phone::kOk);
+  next.auto_clear = false;
+  CHECK(phone::checkConfigWrite(now, next, true) == phone::kLocked);
+}
+
+static void test_phone_log_files() {
+  char name[phone::kLogNameBytes];
+  uint16_t id = 0;
+  uint8_t has = 0;
+  phone::formatLogName(name, 12, phone::kSkierHas);
+  CHECK(strcmp(name, "/logs/00012_1.bin") == 0);
+  CHECK(phone::parseLogName(name, id, has) && id == 12 && has == phone::kSkierHas);
+  phone::formatLogName(name, 65535, 3);
+  CHECK(phone::parseLogName(name + 6, id, has) && id == 65535 && has == 3);
+  CHECK(!phone::parseLogName("/logs/00000_0.bin", id, has));
+  CHECK(!phone::parseLogName("/logs/70000_0.bin", id, has));
+  CHECK(!phone::parseLogName("/logs/00012_4.bin", id, has));
+  CHECK(!phone::parseLogName("/ski_log.bin", id, has));
+
+  // Skier's copy goes first, then the guide's, then the oldest nobody has.
+  phone::LogFile f[4];
+  for (uint16_t i = 0; i < 4; ++i) {
+    f[i].id = static_cast<uint16_t>(10 + i);
+    f[i].size = 1000;
+  }
+  CHECK(phone::pickFileToDelete(f, 4, 5000) == 0);
+  CHECK(phone::pickFileToDelete(f, 4, 5000, 10) == 1);  // 10 is being downloaded
+  f[2].has = phone::kGuideHas;
+  CHECK(phone::pickFileToDelete(f, 4, 5000) == 2);
+  f[3].has = phone::kSkierHas;
+  CHECK(phone::pickFileToDelete(f, 4, 5000) == 3);
+  // A whole pre-update log nobody has saved is never deleted.
+  f[0].size = 900000;
+  CHECK(phone::pickFileToDelete(f, 1, 5000) == -1);
+  f[0].has = phone::kGuideHas;
+  CHECK(phone::pickFileToDelete(f, 1, 5000) == 0);
+  CHECK(phone::pickFileToDelete(f, 0, 5000) == -1);
+}
+
+static void test_phone_button() {
+  using phone::ButtonEvent;
+  const uint32_t quiet = 60000;
+  auto tap = [](phone::PhoneButton& b, uint32_t t, bool asleep, bool on, uint32_t q) {
+    if (b.update(t, true, asleep, on, q) != ButtonEvent::kPressed) return ButtonEvent::kNone;
+    b.update(t + 100, true, asleep, on, q);
+    return b.update(t + 200, false, asleep, on, q);
+  };
+  {  // Asleep: one press connects, the next turns Bluetooth off.
+    phone::PhoneButton b;
+    CHECK(tap(b, 1000, true, false, 0) == ButtonEvent::kConnect);
+    CHECK(tap(b, 3000, true, true, 0) == ButtonEvent::kStop);
+  }
+  {  // Awake: needs a second press within 5 s.
+    phone::PhoneButton b;
+    CHECK(tap(b, 1000, false, false, quiet) == ButtonEvent::kAskAgain);
+    CHECK(b.waitingForConfirm(3000));
+    CHECK(tap(b, 3000, false, false, quiet) == ButtonEvent::kConnect);
+    CHECK(tap(b, 20000, false, false, quiet) == ButtonEvent::kAskAgain);
+    CHECK(tap(b, 26000, false, false, quiet) == ButtonEvent::kAskAgain);  // too late: asks again
+  }
+  {  // Awake with a control used in the last 10 s: refused, and it cancels a waiting confirmation.
+    phone::PhoneButton b;
+    CHECK(tap(b, 1000, false, false, 9999) == ButtonEvent::kRefused);
+    CHECK(tap(b, 20000, false, false, 10000) == ButtonEvent::kAskAgain);
+    b.update(21000, false, false, false, 0);
+    CHECK(tap(b, 22000, false, false, quiet) == ButtonEvent::kAskAgain);
+  }
+  {  // Holding 5 s pairs once; letting go does nothing more. Letting go early does nothing.
+    phone::PhoneButton b;
+    CHECK(b.update(1000, true, false, false, quiet) == ButtonEvent::kPressed);
+    CHECK(b.update(5999, true, false, false, quiet) == ButtonEvent::kNone);
+    CHECK(b.update(6000, true, false, false, quiet) == ButtonEvent::kPair);
+    CHECK(b.update(9000, true, true, true, quiet) == ButtonEvent::kNone);
+    CHECK(b.update(9100, false, true, true, quiet) == ButtonEvent::kNone);
+    b.update(20000, true, true, false, quiet);
+    CHECK(b.update(23000, false, true, false, quiet) == ButtonEvent::kNone);
+    b.update(30000, true, false, false, 500);
+    CHECK(b.update(35000, true, false, false, 500) == ButtonEvent::kRefused);
+  }
+  {  // The press that started Setup or ended the demo is ignored, and so is its release.
+    phone::PhoneButton b;
+    b.ignoreUntilUp();
+    CHECK(b.update(100, true, true, false, quiet) == ButtonEvent::kNone);
+    CHECK(b.update(8000, true, true, false, quiet) == ButtonEvent::kNone);
+    CHECK(b.update(8100, false, true, false, quiet) == ButtonEvent::kNone);
+    CHECK(tap(b, 9000, true, false, quiet) == ButtonEvent::kConnect);
+  }
+  {  // Across the 49.7-day clock wrap.
+    phone::PhoneButton b;
+    CHECK(tap(b, 0xFFFFFF00U, false, false, quiet) == ButtonEvent::kAskAgain);
+    CHECK(tap(b, 0x00000400U, false, false, quiet) == ButtonEvent::kConnect);
+  }
+}
+
+static void test_telemetry_phone_log_settings() {
+  TelemetryTracker tel;
+  tel.begin(90);
+  LogRecord recs[8];
+  tel.logTimeSync(1000, 1798501234, -25200, 437);
+  CHECK(tel.drain(recs, 8) == 1 && recs[0].p2 == 437);
+
+  // Commands off: gestures and checks go, E-Stop and faults stay.
+  tel.setStreams(false, true, 15000);
+  CHECK(!tel.push(RecType::kSteer, 0, 0, 1) && !tel.push(RecType::kSpeed, 0, 0, 1));
+  CHECK(!tel.push(RecType::kStop, 0, 0, 1) && !tel.push(RecType::kCheck, 0, 0, 1));
+  CHECK(tel.push(RecType::kEstop, 0, 0, 1) && tel.push(RecType::kFault, 0, 0, 1));
+  CHECK(tel.droppedCount() == 0 && tel.drain(recs, 8) == 2);
+
+  HeartbeatInput hb;
+  hb.now_ms = 1000;
+  CHECK(tel.maybeEmitHeartbeat(hb));
+  hb.now_ms = 15999;
+  CHECK(!tel.maybeEmitHeartbeat(hb));
+  hb.now_ms = 16000;
+  CHECK(tel.maybeEmitHeartbeat(hb));
+  tel.setStreams(true, false, 5000);
+  hb.now_ms = 60000;
+  CHECK(!tel.maybeEmitHeartbeat(hb));
+  tel.drain(recs, 8);
+
+  // Off records nothing at all, and these settings survive a log clear.
+  tel.setEnabled(false);
+  tel.begin(90);
+  CHECK(!tel.push(RecType::kEstop, 0, 0, 1) && tel.queuedCount() == 0);
+  tel.setEnabled(true);
+  CHECK(tel.push(RecType::kSteer, 0, 0, 1) && !tel.maybeEmitHeartbeat(hb));
+}
+
 int main() {
   printf("Running SkiControl + SkiLink host unit tests...\n");
   RUN_TEST(test_protocol_frames);
@@ -1652,6 +1863,12 @@ int main() {
   RUN_TEST(test_telemetry_commands_and_heartbeat);
   RUN_TEST(test_telemetry_90pct_imu_cutoff);
   RUN_TEST(test_sleep_auto_power_off_timer_and_telemetry);
+  RUN_TEST(test_dec26_defaults_and_apply_modes);
+  RUN_TEST(test_phone_layouts);
+  RUN_TEST(test_phone_lock_rules);
+  RUN_TEST(test_phone_log_files);
+  RUN_TEST(test_phone_button);
+  RUN_TEST(test_telemetry_phone_log_settings);
   printf("\n%d passed, %d failed\n", g_passed, g_failed);
   return g_failed ? 1 : 0;
 }

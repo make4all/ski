@@ -378,6 +378,23 @@ class PlanEngine {
     return SetupAction::kNone;
   }
 
+  // Apply settings from the phone app. The caller has checked the ranges and that both people are
+  // stopped; sleep state is left alone.
+  void applyModes(uint8_t steer, uint8_t stop, uint8_t estop, uint8_t speed, uint8_t fall) {
+    steer_mode_ = clampMode(steer, kNumSteerModes);
+    stop_button_ = clampMode(stop, kNumStopButtons);
+    estop_mode_ = clampMode(estop, kNumEstopModes);
+    speed_mode_ = clampMode(speed, kNumSpeedModes);
+    fall_mode_ = clampMode(fall, kNumFallModes);
+    stop_btn_prev_ = false;
+    have_last_tap_ = false;
+    stop_btn_suppress_ = false;
+    clearActiveCues();
+    estop_latched_ = false;
+    latched_alarm_active_ = false;
+    all_clear_active_ = false;
+  }
+
   // Guide-side sleep/wake exactly as a confirmed double-click / stick activity would do it
   // (bumps the counters the skier keys its sleep and wake cues on). Used by the demo walkthrough.
   void forceSleep(uint32_t now_ms) {

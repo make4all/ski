@@ -71,6 +71,8 @@ LINK_EVENTS = {
     6: "SKIER_REBOOT",
     7: "PAIR_FALLBACK_OPEN",
     8: "PEER_LEARNED",
+    9: "PHONE_ON",
+    10: "PHONE_OFF",
 }
 FAULT_EVENTS = {
     0: "JOY_FAULT_START",
@@ -93,7 +95,9 @@ DEMO_EVENTS = {
     3: "EXIT_SKIER",
     4: "COMPLETED",
     5: "REFUSED_BUSY",
+    6: "START_APP",
 }
+PHONE_OFF_REASONS = {0: "SKIING", 1: "DONE", 2: "TIMEOUT", 3: "BUTTON", 4: "COMMAND", 5: "FAILED"}
 ESTOP_SOURCES = {0: "DEDICATED_BTN", 1: "BOTH_BACK", 2: "STICK_FAULT"}
 POWER_OFF_EVENTS = {0: "CLEAN", 1: "AUTO_SLEEP"}
 RESET_REASONS = {
@@ -400,7 +404,7 @@ def decode_records(
             detail = f"batt_pct={p1 / 10.0:.1f}" if p1 >= 0 else ""
         elif rtype == 10:  # LINK
             subtype = LINK_EVENTS.get(flags, str(flags))
-            if flags in (0, 1, 4):
+            if flags in (0, 1, 4, 10):
                 dur_ms = p0
             if flags == 0:
                 detail = f"outage_ms={p0} rssi={p1} rtt_ms={p2}"
@@ -408,6 +412,10 @@ def decode_records(
                 detail = f"up_ms={p0} rssi={p1} rtt_ms={p2 & 0xFFFF} skier_lost={int(bool(p2 & 0x10000))}"
             elif flags == 6:
                 detail = f"prev_uptime_ms={p0} new_uptime_ms={p1} rssi={p2}"
+            elif flags == 9:
+                detail = f"pairing={p0}"
+            elif flags == 10:
+                detail = f"reason={PHONE_OFF_REASONS.get(p1, p1)} stop_ms={p2}"
             elif flags == 8:
                 mac_bytes = [
                     (p1 >> 8) & 0xFF,

@@ -4,11 +4,12 @@
 //   - huangbj16/ski_guide: ESP-NOW radio (100 m range, ~3 ms RTT, instant reconnect, MAC pairing
 //     with bench auto-learn), 200 Hz JoyStick Hat with int8 wrap-around fix (unwrap) & boot
 //     centring, Dual Button open-wire unplug detection, strip-pushed display, and STATS/TRACE logs.
-//   - make4all/ski: 5-Step Spoken Setup Mode on Side BtnB (embedded WAVs in Flash + NVS save),
+//   - make4all/ski: 5-Step Spoken Setup Mode (hold side BtnB at power-on; embedded WAVs + NVS save),
 //     HaptiX steering (RABBIT, SWIPE, 2-ARM), 4 left-arm speed modes (HI/LO, 2-MTR SWIPE,
 //     1-MTR RAMP, and NEW 1-MTR PULSE parking-sensor accelerando/ritardando), configurable
 //     Stop/E-Stop buttons + optional Bingjian LATCH 5S E-Stop, bidirectional opt-in Sleep,
 //     IMU fall detection, smoothed low-battery warnings, and 10 s auto-screen-off.
+//   - Phone link (phone_link.h): side BtnB turns Bluetooth on for the iPhone app, only while stopped.
 //
 // Build & flash: make -C firmware flash T=guide
 
@@ -16,6 +17,8 @@
 #include <M5Unified.h>
 #include <Preferences.h>
 #include <dual_button.h>
+#include <algorithm>
+#include <esp_mac.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
@@ -27,6 +30,7 @@
 #include <ski_demo.h>
 #include <ski_falls.h>
 #include <ski_link.h>
+#include <ski_phone.h>
 #include <ski_plan_engine.h>
 #include <ski_telemetry.h>
 #include <stick_shaper.h>
@@ -246,7 +250,15 @@ uint8_t usedPercent();
 bool isFull();
 bool isReady();
 uint32_t takeFlushMaxUs();
+void applyLogSettings();
 }  // namespace telem
+
+// Phone link (phone_link.h, included below). ESP-NOW must stay off until bt::isOff().
+namespace bt {
+bool isOff();
+void requestStop(PhoneOff why);
+uint16_t busyFile();
+}  // namespace bt
 
 // Input & radio state
 bool joyOk = false;
@@ -272,7 +284,6 @@ bool remoteLatched = false;
 bool screenOn = true;
 uint32_t screenOffAtMs = 0;
 bool btnBDown = false;
-bool btnBLongFired = false;
 uint32_t btnBDownMs = 0;
 bool wasConnected = false;
 bool wasLinkLost = false;
@@ -291,7 +302,6 @@ uint32_t demoStartAtMs = 0, demoFinishedMs = 0;
 uint8_t demoLastIdx = 255;
 bool demoWasPaused = false;
 bool demoArmed = false;  // guide controls seen released, so a press now means "exit"
-bool ignoreBReleaseUntilUp = false;
 uint8_t prevStatusFlags = 0;
 uint32_t lastGuideActivityMs = 0;
 uint32_t demoEnterMs = 0;
@@ -309,6 +319,13 @@ uint32_t sleepEnteredMs = 0;
 uint32_t lastSleepTxMs = 0;
 bool speakerSuspended = false;
 uint32_t nextDiscWarbleMs = 0;
+phone::PhoneButton phoneButton;
+phone::Config logSettings;  // only the logging and lock fields are used; control modes live in the engine
+uint32_t lastSkiControlMs = 0;
+// "Simulate link loss" from the app: wait for the skier link, then stop sending for kFakeLinkLossMs.
+enum class FakeLoss : uint8_t { kNone, kWaiting, kActive };
+FakeLoss fakeLoss = FakeLoss::kNone;
+uint32_t fakeLossMs = 0;
 
 uint16_t activeModes() {
   return packModes(engine.steerMode(), engine.stopButton(), engine.estopMode(),
@@ -368,7 +385,13 @@ void wakeHardwareFromSleep(uint32_t now) {
   sleepWasConnected = false;
   remoteSleeping = false;
   ensureSpeakerAwake();
+  bt::requestStop(kPhoneOffSkiing);  // no effect if Bluetooth is off
   if (radio.isSuspended()) {
+    if (!bt::isOff()) {  // Wi-Fi may not start until Bluetooth has let go of the radio; loop() calls again
+      wasConnected = false;
+      nextDiscWarbleMs = now + 1500;
+      return;
+    }
     if (resumeFailures > 0 && static_cast<int32_t>(now - nextResumeTryMs) < 0) return;  // back off
     if (radio.resume()) {
       resumeFailures = 0;
@@ -392,7 +415,16 @@ void wakeHardwareFromSleep(uint32_t now) {
 }
 
 void loadSettings(EngineConfig& cfg) {
-  if (!prefs.begin("ski", true)) return;
+  if (!prefs.begin("ski", false)) return;
+  if (prefs.getUChar("cfg_ver", 0) < kSettingsVersion) {
+    // Once per unit: take the 2026-12-26 control settings. Fall mode keeps its saved value.
+    prefs.putUChar("steer", kDefaultSteerMode);
+    prefs.putUChar("stopbtn", kDefaultStopButton);
+    prefs.putUChar("estop", kDefaultEstopMode);
+    prefs.putUChar("speed", kDefaultSpeedMode);
+    prefs.putUChar("cfg_ver", kSettingsVersion);
+    Serial.println("SETTINGS: control modes set to the 2026-12-26 defaults");
+  }
   uint8_t v;
   v = prefs.getUChar("steer", cfg.steer_mode);
   if (v >= 1 && v <= kNumSteerModes) cfg.steer_mode = v;
@@ -404,17 +436,33 @@ void loadSettings(EngineConfig& cfg) {
   if (v >= 1 && v <= kNumSpeedModes) cfg.speed_mode = v;
   v = prefs.getUChar("fall", cfg.fall_mode);
   if (v >= 1 && v <= kNumFallModes) cfg.fall_mode = v;
+  v = prefs.getUChar("log_mode", logSettings.log_mode);
+  if (phone::validLogMode(v)) logSettings.log_mode = v;
+  v = prefs.getUChar("log_flags", logSettings.streams);
+  if ((v & ~phone::kStreamsAll) == 0) logSettings.streams = v;
+  v = prefs.getUChar("hb_s", logSettings.heartbeat_s);
+  if (phone::validHeartbeat(v)) logSettings.heartbeat_s = v;
+  logSettings.auto_clear = prefs.getUChar("auto_clear", 1) != 0;
+  logSettings.locked = prefs.getUChar("locked", 0) != 0;
   prefs.end();
 }
 
-void saveSettings() {
-  if (!prefs.begin("ski", false)) return;
-  prefs.putUChar("steer", engine.steerMode());
-  prefs.putUChar("stopbtn", engine.stopButton());
-  prefs.putUChar("estop", engine.estopMode());
-  prefs.putUChar("speed", engine.speedMode());
-  prefs.putUChar("fall", engine.fallMode());
+bool saveSettings() {
+  if (!prefs.begin("ski", false)) return false;
+  bool ok = true;
+  const auto put = [&ok](const char* key, uint8_t v) { ok = prefs.putUChar(key, v) == 1 && ok; };
+  put("steer", engine.steerMode());
+  put("stopbtn", engine.stopButton());
+  put("estop", engine.estopMode());
+  put("speed", engine.speedMode());
+  put("fall", engine.fallMode());
+  put("log_mode", logSettings.log_mode);
+  put("log_flags", logSettings.streams);
+  put("hb_s", logSettings.heartbeat_s);
+  put("auto_clear", logSettings.auto_clear ? 1 : 0);
+  put("locked", logSettings.locked ? 1 : 0);
   prefs.end();
+  return ok;
 }
 
 void speakSetupStep(uint8_t step, bool includeHeader) {
@@ -568,6 +616,12 @@ bool guideControlActive() {
          M5.BtnB.isPressed();
 }
 
+// The same test the engine uses to wake from sleep. The side button is not a skiing control.
+bool skiControlActive() {
+  return fabsf(shaper.x()) >= kSteerDeadzone || fabsf(shaper.y()) >= kSteerDeadzone || stickClick ||
+         lineLow[DualButton::kRed] || lineLow[DualButton::kBlue] || M5.BtnA.isPressed();
+}
+
 void startDemo(uint32_t now, DemoLogEvent startSource = kDemoStartBoot) {
   telemetry.flushOpenGestures(now, activeModes());
   if (engine.isSleeping()) engine.forceWake(now);
@@ -595,7 +649,7 @@ void exitDemo(uint32_t now, DemoLogEvent exitReason = kDemoExitGuide) {
   const uint8_t off[kMotorCount] = {};
   sendMotorFrame(now, off, true);  // flags drop the demo bit, so the skier gets its own buttons back
   screenOffAtMs = now + kScreenTimeoutMs;
-  if (M5.BtnB.isPressed()) ignoreBReleaseUntilUp = true;  // don't let the B release open Setup
+  if (M5.BtnB.isPressed()) phoneButton.ignoreUntilUp();  // don't let this press start Bluetooth
   speaker.playWakeTick(now);
   Serial.println("DEMO: ended");
 }
@@ -642,12 +696,12 @@ void handleRx(uint32_t now) {
     if ((newFlags & ski::kStatusDemoToggle) && kSkierDemoEnabled) {
       if (demoMode) {
         exitDemo(now, kDemoExitSkier);
-      } else if (!engine.isInSetup() &&
+      } else if (!engine.isInSetup() && !logSettings.locked &&
                  ski::elapsedMs(now, lastGuideActivityMs) >= static_cast<int32_t>(kDemoMinIdleMs)) {
         startDemo(now, kDemoStartSkier);
       } else {
         telemetry.logDemo(now, kDemoRefusedBusy, activeModes(), 0, 0);
-        Serial.println("DEMO request from skier ignored (guide busy)");
+        Serial.println("DEMO request from skier ignored (guide busy or settings locked)");
         speaker.playResetRefused(now);
       }
     }
@@ -942,6 +996,7 @@ void renderDemo(const char* head, const char* title, const char* note, const uin
 void runDemo(uint32_t now) {
   static int strip = -1;
   static uint32_t lastDraw = 0;
+  if (radio.isSuspended()) wakeHardwareFromSleep(now);  // demo started from the app
   const uint8_t off[kMotorCount] = {};
   uint8_t duty[kMotorCount] = {};
   const char* head = "DEMO";
@@ -1176,12 +1231,19 @@ void poll(uint32_t now) {
 // ---------------------------------------------------------------------
 namespace telem {
 
+// Records are appended to kLogPath. It is closed (renamed) into /logs/<number>_<who has it>.bin when it
+// reaches kLogFileBytes or when a phone asks for the logs. Closed files never change.
 constexpr const char* kLogPath = "/ski_log.bin";
+constexpr const char* kLogDir = "/logs";
+constexpr size_t kMaxFiles = 120;
 constexpr uint32_t kDefaultMaxBytes = 1400000;  // fallback if LittleFS.totalBytes() is 0
 
 bool ready = false;
 bool full = false;
-size_t fileBytes = 0;
+size_t activeBytes = 0;  // kLogPath
+size_t fsUsed = 0;       // whole partition, measured in refreshSpace() plus what was appended since
+phone::LogFile files[kMaxFiles];  // closed files, oldest first
+size_t fileCount = 0;
 size_t totalFsBytes = kDefaultMaxBytes;
 size_t imuCutoffBytes = (kDefaultMaxBytes * 90U) / 100U;
 size_t maxBytes = (kDefaultMaxBytes * 96U) / 100U;
@@ -1193,17 +1255,6 @@ char cmdBuf[64] = {};
 size_t cmdLen = 0;
 uint32_t flushMaxUs = 0;
 constexpr uint32_t kSlowFlushUs = 100000;  // log a fault for any flush >= 100 ms
-
-uint32_t crc32Update(uint32_t crc, const uint8_t* data, size_t len) {
-  crc = ~crc;
-  for (size_t i = 0; i < len; ++i) {
-    crc ^= data[i];
-    for (int b = 0; b < 8; ++b) {
-      crc = (crc & 1U) ? ((crc >> 1) ^ 0xEDB88320U) : (crc >> 1);
-    }
-  }
-  return ~crc;
-}
 
 void encodeBase64(const uint8_t* in, size_t len, char* out) {
   static constexpr char kTbl[] =
@@ -1244,17 +1295,140 @@ bool isFull() { return full; }
 
 uint8_t usedPercent() {
   if (!ready || totalFsBytes == 0) return 0;
-  const size_t total = fileBytes + telemetry.queuedCount() * sizeof(LogRecord);
+  const size_t total = fsUsed + telemetry.queuedCount() * sizeof(LogRecord);
   const size_t pct = (total * 100U) / totalFsBytes;
   return (pct > 100U) ? 100U : static_cast<uint8_t>(pct);
 }
 
 void updateThresholds() {
-  const bool wantImu = (fileBytes < imuCutoffBytes);
+  const bool wantImu = (fsUsed < imuCutoffBytes) && (logSettings.streams & phone::kStreamImu);
   if (telemetry.imuLoggingEnabled() && !wantImu) {
-    Serial.println("TELEM: 90% full -> pausing passive IMU data (commands & rest keep logging)");
+    Serial.println("TELEM: passive IMU data paused (90% full, or switched off)");
   }
   telemetry.setImuLoggingEnabled(wantImu);
+}
+
+void applyLogSettings() {
+  telemetry.setEnabled(logSettings.log_mode != phone::kLogOff);
+  telemetry.setStreams((logSettings.streams & phone::kStreamCommands) != 0,
+                       (logSettings.streams & phone::kStreamHeartbeats) != 0,
+                       logSettings.heartbeat_s * 1000U);
+  updateThresholds();
+}
+
+// Uses the running total: measuring reads the whole partition, too slow while the skier is linked.
+void updateSpace() {
+  full = (fsUsed + sizeof(LogRecord) >= maxBytes);
+  telemetry.setPaused(full);
+  updateThresholds();
+}
+
+// Measure. Only at boot, after a clear, and when Bluetooth starts.
+void refreshSpace() {
+  fsUsed = LittleFS.usedBytes();
+  updateSpace();
+}
+
+int fileIndex(uint16_t id) {
+  for (size_t i = 0; i < fileCount; ++i) {
+    if (files[i].id == id) return static_cast<int>(i);
+  }
+  return -1;
+}
+
+void deleteFile(size_t i) {
+  char name[phone::kLogNameBytes];
+  phone::formatLogName(name, files[i].id, files[i].has);
+  if (!LittleFS.remove(name)) {
+    Serial.printf("TELEM: could not delete %s\n", name);
+    if (LittleFS.exists(name)) return;
+  }
+  fsUsed -= std::min<size_t>(fsUsed, files[i].size);
+  for (size_t k = i + 1; k < fileCount; ++k) files[k - 1] = files[k];
+  fileCount--;
+}
+
+// Flash nearly full: delete closed files, the ones a phone already has first.
+void makeRoom() {
+  const size_t limit = (totalFsBytes / 100U) * kLogDeletePercent;
+  while (fsUsed > limit) {
+    const int i = phone::pickFileToDelete(files, fileCount, 4 * kLogFileBytes, bt::busyFile());
+    if (i < 0) break;
+    Serial.printf("TELEM: nearly full -> deleting log file %u (saved by: %s)\n",
+                  static_cast<unsigned>(files[i].id),
+                  (files[i].has & phone::kSkierHas)   ? "skier's phone"
+                  : (files[i].has & phone::kGuideHas) ? "guide's phone"
+                                                      : "nobody");
+    const size_t before = fileCount;
+    deleteFile(static_cast<size_t>(i));
+    if (fileCount == before) break;
+    updateSpace();
+  }
+}
+
+// File numbers are never reused, not even after the log is cleared: the app knows a file by its number.
+uint16_t nextFileId() {
+  uint16_t id = 0;
+  const bool ok = prefs.begin("ski", false);
+  if (ok) id = prefs.getUShort("file_id", 0);
+  if (fileCount > 0 && files[fileCount - 1].id > id) id = files[fileCount - 1].id;
+  id++;
+  if (id == 0) id = 1;
+  if (ok) {
+    prefs.putUShort("file_id", id);
+    prefs.end();
+  }
+  return id;
+}
+
+// Close the active log into a numbered file. The caller has already flushed.
+bool closeActive() {
+  if (!ready || fileCount >= kMaxFiles || activeBytes < sizeof(LogRecord)) return false;
+  const uint16_t id = nextFileId();
+  if (fileIndex(id) >= 0) return false;
+  char name[phone::kLogNameBytes];
+  phone::formatLogName(name, id, 0);
+  if (!LittleFS.rename(kLogPath, name)) {
+    Serial.println("TELEM: could not close the log file");
+    return false;
+  }
+  phone::LogFile& f = files[fileCount++];
+  f.id = id;
+  f.size = static_cast<uint32_t>(activeBytes - activeBytes % sizeof(LogRecord));
+  f.has = 0;
+  activeBytes = 0;
+  return true;
+}
+
+// A phone has checked and saved this file. The mark is part of the name, so it survives a power cut.
+bool markSaved(uint16_t id, uint8_t bit) {
+  const int i = fileIndex(id);
+  if (i < 0) return false;
+  if ((files[i].has & bit) == bit) return true;
+  char from[phone::kLogNameBytes], to[phone::kLogNameBytes];
+  phone::formatLogName(from, id, files[i].has);
+  phone::formatLogName(to, id, files[i].has | bit);
+  if (!LittleFS.rename(from, to)) return false;
+  files[i].has |= bit;
+  return true;
+}
+
+void scanFiles() {
+  fileCount = 0;
+  if (!LittleFS.exists(kLogDir)) LittleFS.mkdir(kLogDir);
+  File dir = LittleFS.open(kLogDir);
+  if (!dir) return;
+  for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
+    phone::LogFile e;
+    if (fileCount < kMaxFiles && phone::parseLogName(f.name(), e.id, e.has)) {
+      e.size = static_cast<uint32_t>(f.size() - f.size() % sizeof(LogRecord));
+      files[fileCount++] = e;
+    }
+    f.close();
+  }
+  dir.close();
+  std::sort(files, files + fileCount,
+            [](const phone::LogFile& a, const phone::LogFile& b) { return a.id < b.id; });
 }
 
 void afterMount(uint32_t now) {
@@ -1263,17 +1437,16 @@ void afterMount(uint32_t now) {
   totalFsBytes = (total > 65536U) ? total : kDefaultMaxBytes;
   imuCutoffBytes = (totalFsBytes * 90U) / 100U;
   maxBytes = (totalFsBytes * 96U) / 100U;
-  fileBytes = 0;
+  activeBytes = 0;
   if (LittleFS.exists(kLogPath)) {
     File f = LittleFS.open(kLogPath, FILE_READ);
     if (f) {
-      fileBytes = f.size();
+      activeBytes = f.size();
       f.close();
     }
   }
-  full = (fileBytes + sizeof(LogRecord) >= maxBytes);
-  telemetry.setPaused(full);
-  updateThresholds();
+  scanFiles();
+  refreshSpace();
   lastFlushMs = now;
 }
 
@@ -1300,7 +1473,7 @@ void begin(uint32_t now, uint8_t resetReason, bool demoAtBoot) {
   telemetry.logBoot(now, resetReason, activeModes(), bflags, currentEpoch(now));
   flush(now, true);
   Serial.printf("TELEM: session=%u used=%lu/%luB (%u%%)%s\n", static_cast<unsigned>(sid),
-                (unsigned long)fileBytes, (unsigned long)maxBytes,
+                (unsigned long)fsUsed, (unsigned long)maxBytes,
                 static_cast<unsigned>(usedPercent()), full ? " [FULL]" : "");
 }
 
@@ -1310,11 +1483,12 @@ void flushImpl(uint32_t now) {
     lastFlushMs = now;
     return;
   }
+  if (kWatchdogEnabled) esp_task_wdt_reset();
+  makeRoom();
   if (full) {
     telemetry.setPaused(true);
     return;
   }
-  if (kWatchdogEnabled) esp_task_wdt_reset();
 
   File f = LittleFS.open(kLogPath, FILE_APPEND);
   if (!f) {
@@ -1326,11 +1500,12 @@ void flushImpl(uint32_t now) {
     const size_t n = telemetry.drain(batch, 32);
     if (n == 0) break;
     const size_t bytes = n * sizeof(LogRecord);
-    if (fileBytes + bytes > maxBytes) {
-      const size_t room = (maxBytes > fileBytes) ? (maxBytes - fileBytes) / sizeof(LogRecord) : 0;
+    if (fsUsed + bytes > maxBytes) {
+      const size_t room = (maxBytes > fsUsed) ? (maxBytes - fsUsed) / sizeof(LogRecord) : 0;
       if (room > 0) {
         const size_t w = f.write(reinterpret_cast<const uint8_t*>(batch), room * sizeof(LogRecord));
-        fileBytes += w;
+        activeBytes += w;
+        fsUsed += w;
       }
       full = true;
       telemetry.setPaused(true);
@@ -1338,7 +1513,8 @@ void flushImpl(uint32_t now) {
       break;
     }
     const size_t w = f.write(reinterpret_cast<const uint8_t*>(batch), bytes);
-    fileBytes += w;
+    activeBytes += w;
+    fsUsed += w;
     if (w < bytes) {
       full = true;
       telemetry.setPaused(true);
@@ -1347,6 +1523,7 @@ void flushImpl(uint32_t now) {
   }
   f.close();
   updateThresholds();
+  if (activeBytes >= kLogFileBytes) closeActive();
   lastFlushMs = now;
   if (kWatchdogEnabled) esp_task_wdt_reset();
 }
@@ -1377,21 +1554,12 @@ void maybeFlush(uint32_t now, bool motorActive) {
   }
 }
 
+// Sends every closed file and then the active one, as one log.
 void dumpToSerial(uint32_t now) {
   flush(now, true);
-  if (!ready || !LittleFS.exists(kLogPath)) {
-    Serial.printf("LOGDUMP_BEGIN bytes=0 uptime=%lu epoch=%ld tz=%ld session=%u\n",
-                  (unsigned long)now, (long)currentEpoch(now), (long)syncedTz,
-                  static_cast<unsigned>(telemetry.sessionId()));
-    Serial.println("LOGDUMP_END bytes=0 crc32=00000000");
-    return;
-  }
-  File f = LittleFS.open(kLogPath, FILE_READ);
-  if (!f) {
-    Serial.println("LOGDUMP_ERR open_failed");
-    return;
-  }
-  const size_t total = f.size();
+  const size_t activeWhole = activeBytes - activeBytes % sizeof(LogRecord);
+  size_t total = ready ? activeWhole : 0;
+  for (size_t i = 0; ready && i < fileCount; ++i) total += files[i].size;
   Serial.printf("LOGDUMP_BEGIN bytes=%lu uptime=%lu epoch=%ld tz=%ld session=%u\n",
                 (unsigned long)total, (unsigned long)now, (long)currentEpoch(now), (long)syncedTz,
                 static_cast<unsigned>(telemetry.sessionId()));
@@ -1400,20 +1568,34 @@ void dumpToSerial(uint32_t now) {
   uint32_t crc = 0;
   size_t sent = 0;
   uint32_t lines = 0;
-  while (f.available()) {
-    const size_t r = f.read(raw, sizeof(raw));
-    if (r == 0) break;
-    crc = crc32Update(crc, raw, r);
-    encodeBase64(raw, r, b64);
-    Serial.print("LD:");
-    Serial.println(b64);
-    sent += r;
-    if ((++lines & 0x0F) == 0) {
-      if (kWatchdogEnabled) esp_task_wdt_reset();
-      delay(1);  // keep USB-CDC TX buffer drained smoothly
+  const auto sendFile = [&](const char* path, size_t bytes) {
+    File f = LittleFS.open(path, FILE_READ);
+    if (!f) {
+      Serial.printf("LOGDUMP_ERR could not open %s\n", path);
+      return;
     }
+    while (bytes > 0) {
+      const size_t n = f.read(raw, bytes < sizeof(raw) ? bytes : sizeof(raw));
+      if (n == 0) break;
+      bytes -= n;
+      crc = phone::crc32Update(crc, raw, n);
+      encodeBase64(raw, n, b64);
+      Serial.print("LD:");
+      Serial.println(b64);
+      sent += n;
+      if ((++lines & 0x0F) == 0) {
+        if (kWatchdogEnabled) esp_task_wdt_reset();
+        delay(1);  // keep USB-CDC TX buffer drained smoothly
+      }
+    }
+    f.close();
+  };
+  for (size_t i = 0; ready && i < fileCount; ++i) {
+    char name[phone::kLogNameBytes];
+    phone::formatLogName(name, files[i].id, files[i].has);
+    sendFile(name, files[i].size);
   }
-  f.close();
+  if (ready && activeWhole > 0) sendFile(kLogPath, activeWhole);
   Serial.printf("LOGDUMP_END bytes=%lu crc32=%08lx\n", (unsigned long)sent, (unsigned long)crc);
   if (kWatchdogEnabled) esp_task_wdt_reset();
 }
@@ -1424,11 +1606,20 @@ void clearLog(uint32_t now) {
     return;
   }
   if (kWatchdogEnabled) esp_task_wdt_reset();
+  if (!bt::isOff()) {
+    Serial.println("LOGCLEAR_ERR a phone is using the logs");
+    return;
+  }
+  while (fileCount > 0) {
+    const size_t before = fileCount;
+    deleteFile(fileCount - 1);
+    if (fileCount == before) break;
+    if (kWatchdogEnabled) esp_task_wdt_reset();
+  }
   if (LittleFS.exists(kLogPath)) LittleFS.remove(kLogPath);
-  fileBytes = 0;
-  full = false;
+  activeBytes = 0;
   telemetry.begin(telemetry.sessionId());
-  telemetry.setImuLoggingEnabled(true);
+  refreshSpace();
   const uint8_t bflags = static_cast<uint8_t>((joyOk ? 0x01 : 0) |
                                               (radio.hasPeer() ? 0x02 : 0) |
                                               (kWatchdogEnabled ? 0x08 : 0));
@@ -1438,15 +1629,30 @@ void clearLog(uint32_t now) {
   Serial.println("LOGCLEAR_OK");
 }
 
+// `ms` = milliseconds past the second, when the phone sends them.
+bool phoneSerialCommand(const char* line);  // below phone_link.h
+
+bool syncTime(uint32_t now, int32_t epoch, int32_t tz, uint16_t ms = 0) {
+  if (epoch <= 1700000000L || ms > 999) return false;
+  syncedEpoch = epoch;
+  syncedTz = tz;
+  syncedAtMs = now - ms;
+  telemetry.logTimeSync(now, epoch, tz, ms);
+  return true;
+}
+
 void handleCommand(uint32_t now, const char* line) {
   if (strcmp(line, "s") == 0) {
     streamStick = !streamStick;
     Serial.printf("Stick stream %s\n", streamStick ? "ON" : "OFF");
   } else if (strcmp(line, "LOG INFO") == 0) {
     flush(now, true);
-    Serial.printf("LOGINFO sessions=%u bytes=%lu max=%lu pct=%u imu=%d full=%d dropped=%lu queued=%lu "
+    size_t logBytes = activeBytes;
+    for (size_t i = 0; i < fileCount; ++i) logBytes += files[i].size;
+    Serial.printf("LOGINFO sessions=%u bytes=%lu files=%u max=%lu pct=%u imu=%d full=%d dropped=%lu queued=%lu "
                   "epoch=%ld tz=%ld uptime=%lu\n",
-                  static_cast<unsigned>(telemetry.sessionId()), (unsigned long)fileBytes,
+                  static_cast<unsigned>(telemetry.sessionId()), (unsigned long)logBytes,
+                  static_cast<unsigned>(fileCount + (activeBytes > 0 ? 1 : 0)),
                   (unsigned long)maxBytes, static_cast<unsigned>(usedPercent()),
                   telemetry.imuLoggingEnabled() ? 1 : 0, full ? 1 : 0,
                   (unsigned long)telemetry.droppedCount(), (unsigned long)telemetry.queuedCount(),
@@ -1463,15 +1669,14 @@ void handleCommand(uint32_t now, const char* line) {
     }
   } else if (strcmp(line, "LOG DUMP") == 0) {
     dumpToSerial(now);
+  } else if (phoneSerialCommand(line)) {
+    // handled
   } else if (strcmp(line, "LOG CLEAR") == 0) {
     clearLog(now);
   } else if (strncmp(line, "LOG SYNC ", 9) == 0) {
     long ep = 0, tz = 0;
-    if (sscanf(line + 9, "%ld %ld", &ep, &tz) >= 1 && ep > 1700000000L) {
-      syncedEpoch = static_cast<int32_t>(ep);
-      syncedTz = static_cast<int32_t>(tz);
-      syncedAtMs = now;
-      telemetry.logTimeSync(now, syncedEpoch, syncedTz);
+    if (sscanf(line + 9, "%ld %ld", &ep, &tz) >= 1 &&
+        syncTime(now, static_cast<int32_t>(ep), static_cast<int32_t>(tz))) {
       flush(now, true);
       Serial.printf("LOGSYNC_OK epoch=%ld tz=%ld uptime=%lu\n", (long)syncedEpoch, (long)syncedTz,
                     (unsigned long)now);
@@ -1503,9 +1708,57 @@ void pollSerial(uint32_t now) {
 
 }  // namespace telem
 
+#include "phone_link.h"
+
+bool telem::phoneSerialCommand(const char* line) { return bt::serialCommand(line); }
+
 // ---------------------------------------------------------------------
 // Setup & Main Loop
 // ---------------------------------------------------------------------
+// 5-Step Spoken Setup Mode: hold side BtnB at power-on. Kept until the app has replaced it.
+void beginSetup(uint32_t now) {
+  phoneButton.ignoreUntilUp();
+  btnBDown = false;
+  setupEnterMs = now;
+  engine.enterSetup(now);
+  telemetry.logConfig(now, kCfgEnter, activeModes(), 1, 0);
+  setScreenAwake(true);
+  screenOffAtMs = now + kScreenTimeoutMs;
+  speakSetupStep(1, true);
+}
+
+void handlePhoneButton(uint32_t now) {
+  using phone::ButtonEvent;
+  const ButtonEvent ev = phoneButton.update(now, M5.BtnB.isPressed(), engine.isSleeping(), !bt::isOff(),
+                                            now - lastSkiControlMs);
+  if (ev == ButtonEvent::kNone) return;
+  if (!screenOn) setScreenAwake(true);
+  screenOffAtMs = now + kScreenTimeoutMs;
+  switch (ev) {
+    case ButtonEvent::kAskAgain:
+      bt::say(now, "Both stopped?", "Press again");
+      speaker.playSleepPromptChime(now);
+      break;
+    case ButtonEvent::kConnect:
+      bt::start(now, false);
+      break;
+    case ButtonEvent::kPair:
+      bt::start(now, true);
+      break;
+    case ButtonEvent::kStop:
+      ensureSpeakerAwake();
+      speaker.playSleepChime(now);
+      bt::requestStop(kPhoneOffButton);
+      break;
+    case ButtonEvent::kRefused:
+      bt::say(now, "Controls in use", "Wait 10 s");
+      speaker.playResetRefused(now);
+      break;
+    default:
+      break;
+  }
+}
+
 void setup() {
   // 80 MHz is the official ESP32-S3 minimum for Wi-Fi/ESP-NOW and cuts CPU heat ~50-60%.
   setCpuFrequencyMhz(80);
@@ -1523,6 +1776,7 @@ void setup() {
   delay(800);  // speaker & USB settle; keep hands off stick during boot centring
   M5.update();
   const bool demoAtBoot = M5.BtnA.isPressed();  // hold the front button at power-on for the learning walkthrough
+  const bool setupAtBoot = M5.BtnB.isPressed() && !demoAtBoot;  // hold the side button at power-on for Setup Mode
   pwrbtn::begin();
 
   // Load persisted 5-step settings from NVS
@@ -1530,6 +1784,7 @@ void setup() {
   loadSettings(ecfg);
   engine = PlanEngine(ecfg);
   fallAlarm.setMode(engine.fallMode());
+  bt::begin();
 
   // JoyStick Hat with 32-sample boot centring + StickShaper (fullScale=100, deadZone=0.08)
   StickConfig sc;
@@ -1579,11 +1834,18 @@ void setup() {
   cachedBattMv = M5.Power.getBatteryVoltage();
   cachedVbusMv = M5.Power.getVBUSVoltage();
   cachedCharging = M5.Power.isCharging() != m5::Power_Class::is_discharging;
+  telem::applyLogSettings();
   telem::begin(millis(), static_cast<uint8_t>(esp_reset_reason()), demoAtBoot);
 
   if (demoAtBoot) {
     Serial.println("DEMO MODE: learning walkthrough (front button was held at power-on)");
     startDemo(millis(), kDemoStartBoot);
+  } else if (setupAtBoot && (kSetupLocked || logSettings.locked)) {
+    phoneButton.ignoreUntilUp();
+    bt::say(millis(), "Settings locked", "Unlock in the app");
+    speaker.playResetRefused(millis());
+  } else if (setupAtBoot) {
+    beginSetup(millis());
   }
 
   if (kWatchdogEnabled) {
@@ -1611,18 +1873,6 @@ void loop() {
   speaker.poll(now);
   pwrbtn::poll(now);  // before any early return, so power-off works in Setup and the demo too
   handleRx(now);
-
-  // Side BtnB press while sleeping wakes the guide + screen cleanly (without jumping into Setup).
-  if (engine.isSleeping() && M5.BtnB.wasPressed()) {
-    engine.forceWake(now);
-    wakeHardwareFromSleep(now);
-    setScreenAwake(true);
-    screenOffAtMs = now + kScreenTimeoutMs;
-    ignoreBReleaseUntilUp = true;
-    speaker.playWakeTick(now);
-    const uint8_t off[kMotorCount] = {};
-    sendMotorFrame(now, off, true);
-  }
 
   // If the paired skier MAC isn't heard within 5 s of boot (e.g. spare XIAO swapped in on the slope),
   // fall back to open discovery and lock onto the first valid skier that answers.
@@ -1657,6 +1907,7 @@ void loop() {
   }
   readButtons(now);
   if (guideControlActive()) lastGuideActivityMs = now;
+  if (skiControlActive()) lastSkiControlMs = now;
 
   if (demoMode) {
     sleepPowerOff.reset();
@@ -1665,33 +1916,40 @@ void loop() {
   }
 
   const bool btnA = M5.BtnA.isPressed();
-  const bool btnB = M5.BtnB.isPressed();
-  bool fakeDisconnect = false;
-  bool btnBShortRelease = false;
-
-  if (btnB) {
-    if (!screenOn) setScreenAwake(true);
-    screenOffAtMs = now + kScreenTimeoutMs;
-    if (!btnBDown) {
+  bool btnBShortRelease = false;  // Setup Mode: save and exit
+  if (engine.isInSetup()) {
+    // The press that opened Setup at power-on is not a "save": phoneButton swallows it until released.
+    const phone::ButtonEvent ev = phoneButton.update(now, M5.BtnB.isPressed(), false, false, 0);
+    if (ev == phone::ButtonEvent::kPressed) {
       btnBDown = true;
-      btnBLongFired = false;
       btnBDownMs = now;
-    } else if (!engine.isInSetup() && (now - btnBDownMs >= kLongPressMs)) {
-      btnBLongFired = true;
-      fakeDisconnect = true;
+    } else if (btnBDown && !M5.BtnB.isPressed()) {
+      btnBDown = false;
+      btnBShortRelease = now - btnBDownMs < kLongPressMs;
     }
   } else {
-    if (btnBDown && !btnBLongFired) btnBShortRelease = true;
-    btnBDown = false;
-    btnBLongFired = false;
-    ignoreBReleaseUntilUp = false;
-  }
-  if (ignoreBReleaseUntilUp) {  // B was the key that ended the demo: don't treat it as Setup / fake-disconnect
-    btnBShortRelease = false;
-    btnBLongFired = true;
-    fakeDisconnect = false;
+    handlePhoneButton(now);
+    bt::poll(now);
+    if (demoMode) return;  // the app asked for the demo
+    if (bt::keepsScreenOn(now) && screenOn) screenOffAtMs = now + kScreenTimeoutMs;
   }
 
+  // "Simulate link loss" from the app: stop sending, so the skier unit's own 350 ms watchdog is tested.
+  if (fakeLoss != FakeLoss::kNone) {
+    if (skiControlActive() || engine.isSleeping()) {
+      fakeLoss = FakeLoss::kNone;
+    } else if (fakeLoss == FakeLoss::kWaiting) {
+      if (linkUp(now) && now - fakeLossMs >= 1500) {
+        fakeLoss = FakeLoss::kActive;
+        fakeLossMs = now;
+      } else if (now - fakeLossMs >= kFakeLinkWaitMs) {
+        fakeLoss = FakeLoss::kNone;
+      }
+    } else if (now - fakeLossMs >= kFakeLinkLossMs) {
+      fakeLoss = FakeLoss::kNone;
+    }
+  }
+  const bool fakeDisconnect = fakeLoss == FakeLoss::kActive;
   if (fakeDisconnect && !fakeDiscActive) {
     fakeDiscActive = true;
     fakeDiscStartMs = now;
@@ -1699,23 +1957,6 @@ void loop() {
     fakeDiscActive = false;
     telemetry.logLink(now, kLinkFakeDisconnect, activeModes(),
                       static_cast<int32_t>(now - fakeDiscStartMs));
-  }
-
-  // Enter 5-Step Spoken Setup Mode on short Side BtnB press
-  if (!engine.isInSetup() && btnBShortRelease && !kSetupLocked) {
-    if (radio.isSuspended() || speakerSuspended) wakeHardwareFromSleep(now);
-    telemetry.flushOpenGestures(now, activeModes());
-    setupEnterMs = now;
-    engine.enterSetup(now);
-    telemetry.logConfig(now, kCfgEnter, activeModes(), 1, 0);
-    setScreenAwake(true);
-    screenOffAtMs = now + kScreenTimeoutMs;
-    speakSetupStep(1, true);
-    const uint8_t off[kMotorCount] = {};
-    sendMotorFrame(now, off, true);
-    renderSetup();
-    strip = 0;
-    return;
   }
 
   // Inside 5-Step Spoken Setup Mode: motors OFF, speak & draw choices
@@ -1907,7 +2148,7 @@ void loop() {
     }
 
     // Send immediately on any duty/state change, or at 50 Hz (suspended once skier ACKs sleep).
-    // During BtnB fake-disconnect hold, pause TX so the real 350 ms skier watchdog is tested end-to-end.
+    // During a simulated link loss, pause TX so the real 350 ms skier watchdog is tested end-to-end.
     if (!fakeDisconnect) {
       if (engine.isSleeping()) {
         if (sleepRadioPending) {
@@ -1960,7 +2201,11 @@ void loop() {
   if (screenOn) {
     if (strip < 0 && now - lastRender >= kDrawMs) {
       lastRender = now;
-      renderNormal(now, connected);
+      if (bt::wantsScreen(now)) {
+        bt::render(now);
+      } else {
+        renderNormal(now, connected);
+      }
       strip = 0;
     }
     if (strip >= 0) {
@@ -2012,7 +2257,7 @@ void loop() {
   // When USB VBUS is present (charging or Mac log pull), skip Light Sleep so USB-CDC stays alive.
   if (strip < 0) {
     if (engine.isSleeping() && !sleepRadioPending && radio.isSuspended() && !speaker.isBusy() &&
-        !screenOn) {
+        !screenOn && bt::isOff()) {
       static uint32_t nextVbusCheckMs = 0;
       if (static_cast<int32_t>(now - nextVbusCheckMs) >= 0) {
         nextVbusCheckMs = now + 500;
