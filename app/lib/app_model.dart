@@ -53,7 +53,13 @@ class AppModel extends ChangeNotifier {
   bool saving = false;
 
   /// True while the app is on screen. When false, only locked-phone buzzes work.
-  bool onScreen = true;
+  bool _onScreen = true;
+  bool get onScreen => _onScreen;
+  set onScreen(bool v) {
+    _onScreen = v;
+    // iOS may pause the app soon, so do not leave this to the timer.
+    if (!v && (_rearm?.isActive ?? false)) _reconnectAll();
+  }
 
   /// Always visible, so an announcement can be reread.
   String statusLine = 'Not connected';
@@ -61,7 +67,7 @@ class AppModel extends ChangeNotifier {
   bool _expectDrop = false, _skiing = false, _syncOnConnect = false;
   bool _pairing = false;
   StreamSubscription<List<FoundStick>>? _scan;
-  Timer? _tick, _giveUp;
+  Timer? _tick, _giveUp, _rearm;
 
   bool get isConnected => phase == LinkPhase.connected;
   bool get needsRole => isConnected && info?.myRole == PhoneRole.unset;
@@ -94,9 +100,7 @@ class AppModel extends ChangeNotifier {
         notifyListeners();
       }));
     // Ask iOS for these first: it may have relaunched the app for one of them.
-    for (final a in pairedSticks.keys) {
-      transport.reconnectWhenSeen(a).ignore();
-    }
+    _reconnectAll();
     final last = lastSync;
     if (last != null) statusLine = 'Synced ${clock(last)}';
     await refreshDays();
@@ -220,6 +224,7 @@ class AppModel extends ChangeNotifier {
     } catch (_) {
       _expectDrop = true;
       await transport.disconnect().catchError((_) {});
+      _reconnectLater();
       phase = LinkPhase.off;
       _signal(PhoneSignal.problem, wasPairing ? 'Not paired. $_buttonHelp' : 'Connection failed. Logs are safe on stick');
       return;
@@ -259,10 +264,27 @@ class AppModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Ask iOS to connect to every paired stick whenever it next appears.
+  void _reconnectAll() {
+    _rearm?.cancel();
+    for (final a in pairedSticks.keys) {
+      transport.reconnectWhenSeen(a).ignore();
+    }
+  }
+
+  /// Disconnecting on purpose also cancels the waiting connection. Ask for it
+  /// again, but only once the stick has stopped searching (60 s), or this
+  /// phone would reconnect at once.
+  void _reconnectLater() {
+    _rearm?.cancel();
+    _rearm = Timer(const Duration(seconds: 70), _reconnectAll);
+  }
+
   Future<void> disconnect() async {
     _expectDrop = true;
     await client.finish().catchError((_) {});
     await transport.disconnect().catchError((_) {});
+    _reconnectLater();
     if (phase != LinkPhase.off) _onDropped();
     _say('Not connected');
   }
@@ -441,6 +463,7 @@ class AppModel extends ChangeNotifier {
   @override
   void dispose() {
     _stopSearch();
+    _rearm?.cancel();
     for (final s in _subs) {
       s.cancel();
     }

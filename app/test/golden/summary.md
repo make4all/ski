@@ -1,6 +1,6 @@
 # Ski Guide Session Summary
 
-- **Generated:** 2026-12-28T13:51:26
+- **Generated:** 2026-12-28T15:40:51
 - **Sessions:** 4 (81, 82, 83, 84)
 - **Records decoded:** 1269 events, 338 heartbeats (77 corrupt/tail bytes skipped)
 
@@ -17,23 +17,23 @@
 |---|---|---:|---:|---:|---:|
 | CHECK | NO_LINK | 38 | - | - | - |
 | CHECK | OK | 55 | - | - | - |
-| DEMO | 10 | 11 | 55.5 s | 5048 ms | 8832 ms |
-| DEMO | 11 | 4 | 19.1 s | 4770 ms | 7405 ms |
-| DEMO | 12 | 10 | 57.1 s | 5709 ms | 8909 ms |
-| DEMO | 6 | 8 | 32.6 s | 4080 ms | 8377 ms |
-| DEMO | 7 | 3 | 12.0 s | 3997 ms | 6748 ms |
-| DEMO | 8 | 5 | 20.2 s | 4043 ms | 5292 ms |
-| DEMO | 9 | 9 | 45.3 s | 5037 ms | 8301 ms |
-| DEMO | COMPLETED | 5 | 30.1 s | 6028 ms | 8424 ms |
-| DEMO | EXIT_GUIDE | 10 | 38.3 s | 3831 ms | 8700 ms |
-| DEMO | EXIT_SKIER | 6 | 35.5 s | 5910 ms | 8871 ms |
-| DEMO | REFUSED_BUSY | 7 | 33.6 s | 4801 ms | 7181 ms |
-| DEMO | START_BOOT | 11 | 60.2 s | 5476 ms | 7978 ms |
-| DEMO | START_SKIER | 5 | 22.1 s | 4415 ms | 6900 ms |
-| ESTOP | 3 | 13 | 47.7 s | 3671 ms | 8605 ms |
-| ESTOP | BOTH_BACK | 19 | 86.1 s | 4533 ms | 8966 ms |
-| ESTOP | DEDICATED_BTN | 7 | 36.1 s | 5162 ms | 7185 ms |
-| ESTOP | STICK_FAULT | 11 | 40.2 s | 3654 ms | 7232 ms |
+| DEMO | 10 | 11 | 47.5 s | 4319 ms | 8271 ms |
+| DEMO | 11 | 4 | 13.9 s | 3463 ms | 6562 ms |
+| DEMO | 12 | 10 | 54.5 s | 5447 ms | 8738 ms |
+| DEMO | 7 | 3 | 17.2 s | 5747 ms | 8349 ms |
+| DEMO | 8 | 5 | 24.0 s | 4805 ms | 7362 ms |
+| DEMO | 9 | 9 | 49.3 s | 5473 ms | 8841 ms |
+| DEMO | COMPLETED | 5 | 16.7 s | 3334 ms | 8793 ms |
+| DEMO | EXIT_GUIDE | 10 | 46.8 s | 4675 ms | 8051 ms |
+| DEMO | EXIT_SKIER | 6 | 28.3 s | 4718 ms | 8482 ms |
+| DEMO | REFUSED_BUSY | 7 | 35.0 s | 4996 ms | 7015 ms |
+| DEMO | START_APP | 8 | 33.9 s | 4236 ms | 8433 ms |
+| DEMO | START_BOOT | 11 | 68.1 s | 6191 ms | 8886 ms |
+| DEMO | START_SKIER | 5 | 34.3 s | 6852 ms | 7442 ms |
+| ESTOP | 3 | 13 | 73.0 s | 5612 ms | 8704 ms |
+| ESTOP | BOTH_BACK | 19 | 80.9 s | 4259 ms | 7708 ms |
+| ESTOP | DEDICATED_BTN | 7 | 34.1 s | 4876 ms | 8531 ms |
+| ESTOP | STICK_FAULT | 11 | 49.3 s | 4484 ms | 8856 ms |
 | SLEEP | 10 | 9 | - | - | - |
 | SLEEP | 11 | 12 | - | - | - |
 | SLEEP | 12 | 5 | - | - | - |
@@ -45,13 +45,13 @@
 | SLEEP | PROMPT | 6 | - | - | - |
 | SLEEP | SLEEP_GUIDE | 8 | - | - | - |
 | SLEEP | SLEEP_SKIER | 4 | - | - | - |
-| SLEEP | WAKE_GUIDE | 5 | 31.0 s | 6200 ms | 8313 ms |
-| SLEEP | WAKE_SKIER | 4 | 16.8 s | 4198 ms | 8738 ms |
-| SPEED | FASTER | 95 | 430.6 s | 4532 ms | 8740 ms |
-| SPEED | SLOWER | 88 | 359.9 s | 4090 ms | 8979 ms |
+| SLEEP | WAKE_GUIDE | 5 | 29.3 s | 5857 ms | 8562 ms |
+| SLEEP | WAKE_SKIER | 4 | 16.4 s | 4108 ms | 8894 ms |
+| SPEED | FASTER | 95 | 415.9 s | 4378 ms | 8787 ms |
+| SPEED | SLOWER | 88 | 367.2 s | 4173 ms | 8852 ms |
 | STEER | LEFT | 103 | 201.3 s | 1955 ms | 3939 ms |
 | STEER | RIGHT | 143 | 295.8 s | 2069 ms | 3926 ms |
-| STOP | STOP | 105 | 433.0 s | 4124 ms | 8983 ms |
+| STOP | STOP | 105 | 445.0 s | 4238 ms | 8931 ms |
 
 ### Steering & Speed Breakdown by Active Mode
 | Command | Direction | Active Mode | Count |

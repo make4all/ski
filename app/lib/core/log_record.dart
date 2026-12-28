@@ -71,6 +71,8 @@ const _linkEvents = {
   6: 'SKIER_REBOOT',
   7: 'PAIR_FALLBACK_OPEN',
   8: 'PEER_LEARNED',
+  9: 'PHONE_ON',
+  10: 'PHONE_OFF',
 };
 const _faultEvents = {
   0: 'JOY_FAULT_START',
@@ -93,7 +95,9 @@ const _demoEvents = {
   3: 'EXIT_SKIER',
   4: 'COMPLETED',
   5: 'REFUSED_BUSY',
+  6: 'START_APP',
 };
+const _phoneOffReasons = {0: 'SKIING', 1: 'DONE', 2: 'TIMEOUT', 3: 'BUTTON', 4: 'COMMAND', 5: 'FAILED'};
 const _estopSources = {0: 'DEDICATED_BTN', 1: 'BOTH_BACK', 2: 'STICK_FAULT'};
 const _powerOffEvents = {0: 'CLEAN', 1: 'AUTO_SLEEP'};
 const _resetReasons = {
@@ -368,13 +372,17 @@ Map<String, Object> _event(RawRecord r, Map<String, Object> head) {
       if (p1 >= 0) detail = 'batt_pct=${pyFixed(p1 / 10.0, 1)}';
     case 10:
       subtype = _linkEvents[f] ?? '$f';
-      if (f == 0 || f == 1 || f == 4) dur = p0;
+      if (f == 0 || f == 1 || f == 4 || f == 10) dur = p0;
       if (f == 0) {
         detail = 'outage_ms=$p0 rssi=$p1 rtt_ms=$p2';
       } else if (f == 1) {
         detail = 'up_ms=$p0 rssi=$p1 rtt_ms=${p2 & 0xFFFF} skier_lost=${_bit(p2, 0x10000)}';
       } else if (f == 6) {
         detail = 'prev_uptime_ms=$p0 new_uptime_ms=$p1 rssi=$p2';
+      } else if (f == 9) {
+        detail = 'pairing=$p0';
+      } else if (f == 10) {
+        detail = 'reason=${_phoneOffReasons[p1] ?? p1} stop_ms=$p2';
       } else if (f == 8) {
         final mac = [p1 >> 8, p1, p0 >> 24, p0 >> 16, p0 >> 8, p0];
         detail = 'mac=${mac.map((v) => (v & 0xFF).toRadixString(16).toUpperCase().padLeft(2, '0')).join(':')}';

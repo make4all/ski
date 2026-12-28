@@ -2,7 +2,7 @@
 
 iPhone app for the ski guide stick: settings, log sync and export. Plan: [`docs/flutter-app-plan.md`](../docs/flutter-app-plan.md). Bluetooth messages: [`docs/ble-protocol.md`](../docs/ble-protocol.md).
 
-**The stick firmware has no Bluetooth yet, so the app cannot connect to a real stick.** Use the practice stick until then.
+**The app and the stick's Bluetooth firmware have not been tested together yet.** Work through [`docs/ble-bench-test.md`](../docs/ble-bench-test.md) first. The practice stick needs no hardware.
 
 ## Set up (once)
 

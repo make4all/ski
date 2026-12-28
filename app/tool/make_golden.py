@@ -43,7 +43,10 @@ for sid in (81, 82, 83, 84):
                 pack(rng.randint(-1000, 1000), rng.randint(-1000, 1000)))
         else:
             flags = rng.randint(0, 12) if t in (3, 9, 10, 11, 12, 13) else rng.randint(0, 255)
-            rec(t, flags, sid, aux, ts, rng.randint(-50, 9000), rng.randint(-50, 9000), rng.randint(-50, 90000))
+            p1 = rng.randint(-50, 9000)
+            if t == 10 and flags == 10 and p1 % 2:
+                p1 %= 7  # a real reason
+            rec(t, flags, sid, aux, ts, rng.randint(-50, 9000), p1, rng.randint(-50, 90000))
     out.extend(bytes(rng.randint(1, 82) for _ in range(rng.randint(1, 30))))  # damage
 
 d = ROOT / "app" / "test" / "golden"

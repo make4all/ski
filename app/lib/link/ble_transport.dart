@@ -101,6 +101,12 @@ class BleTransport implements StickTransport {
     try {
       final service = (await d.discoverServices()).firstWhere((s) => s.uuid == Guid(serviceUuid),
           orElse: () => throw const ProtocolError('this device is not a ski guide stick'));
+      // Reading STATUS first makes iOS ask to pair a new phone. Subscribing alone
+      // would not: the stick's Bluetooth library lets anyone subscribe.
+      final status = service.characteristics.firstWhere((x) => x.uuid == Guid(Channel.status.uuid),
+          orElse: () => throw const ProtocolError('stick has no status channel'));
+      // Long enough to answer the iOS pairing request with VoiceOver and Braille.
+      if ((await status.read(timeout: 60)).isEmpty) throw NotPaired();
       for (final c in Channel.values) {
         final ch = service.characteristics.firstWhere((x) => x.uuid == Guid(c.uuid),
             orElse: () => throw ProtocolError('stick has no ${c.name} channel'));
@@ -108,8 +114,7 @@ class BleTransport implements StickTransport {
         _noteSubs.add(ch.onValueReceived.listen((v) {
           if (!_reading.contains(c)) _notes.add((c, Uint8List.fromList(v)));
         }));
-        // Long enough to answer the iOS pairing request.
-        await ch.setNotifyValue(true, timeout: 60);
+        await ch.setNotifyValue(true);
       }
       _device = d;
       _up.add(d.remoteId.str);
