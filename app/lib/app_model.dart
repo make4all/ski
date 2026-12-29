@@ -175,8 +175,10 @@ class AppModel extends ChangeNotifier {
 
   // --- Finding and connecting ---
 
-  static const _buttonHelp = 'Click small stick side button 2x for off, 1x for on. '
-      'Hold large side button 5 seconds to initiate pairing.';
+  // The stick connects after one press if it is asleep. Two always works, so that is all we teach.
+  static const buttonHelp = 'Paired phone: press large side button twice. New phone: hold it 5 seconds';
+  static const _notFoundHelp = 'Check the stick is on. $buttonHelp';
+  static const _notPaired = 'Not paired. Hold large side button 5 seconds, then try again';
 
   Future<void> search() async {
     if (phase != LinkPhase.off) return;
@@ -211,7 +213,7 @@ class AppModel extends ChangeNotifier {
     // Sticks already listed stay on screen so they can still be chosen.
     phase = LinkPhase.off;
     if (found.isEmpty) {
-      _signal(PhoneSignal.problem, 'No stick found. $_buttonHelp');
+      _signal(PhoneSignal.problem, 'No stick found. $_notFoundHelp');
     } else {
       notifyListeners();
     }
@@ -245,7 +247,7 @@ class AppModel extends ChangeNotifier {
       phase = LinkPhase.off;
       found = [];
       _signal(PhoneSignal.problem,
-          e is NotPaired ? 'Not paired. $_buttonHelp' : 'Could not connect. $_buttonHelp');
+          e is NotPaired ? _notPaired : 'Could not connect. $_notFoundHelp');
     }
   }
 
@@ -269,7 +271,7 @@ class AppModel extends ChangeNotifier {
       await transport.disconnect().catchError((_) {});
       _reconnectLater();
       phase = LinkPhase.off;
-      _signal(PhoneSignal.problem, wasPairing ? 'Not paired. $_buttonHelp' : 'Connection failed. Logs are safe on stick');
+      _signal(PhoneSignal.problem, wasPairing ? _notPaired : 'Connection failed. Logs are safe on stick');
       return;
     }
     phase = LinkPhase.connected;

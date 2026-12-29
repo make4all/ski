@@ -38,7 +38,7 @@ This app will be used by **both the guide and the skier (who is DeafBlind)**, so
 ### Pairing (Summary)
 
 - **New phone (at home, with VoiceOver/Braille; the skier can do it alone):** choose Connect in the app, then hold the stick's large side button for `5 s` while stopped. No code to read. Up to two phones. iOS requires a tap to approve pairing. The app asks whose phone it is (skier or guide). Finish with a pocket check on the locked phone.
-- **Paired phone (on the slopes, buzzes only):** the guide or skier presses the large side button twice while stopped. (Once is enough if the stick is asleep; extra presses do nothing. Only a skiing control turns Bluetooth off early.) Both locked phones reconnect, sync and buzz the result. If it does not connect there is no buzz, and the stick's screen tells the guide.
+- **Paired phone (on the slopes, buzzes only):** the guide or skier presses the large side button twice while stopped. (Extra presses do nothing. Only a skiing control turns Bluetooth off early.) Both locked phones reconnect, sync and buzz the result. If it does not connect there is no buzz, and the stick's screen tells the guide.
 - **Stick name:** screens show the stick's name (e.g., `Primary`). Until it is named, they show the last 4 characters of its Bluetooth address (e.g., `A3F2`). The name is saved on the stick so both phones show it.
 - **Connection state:** for background auto-syncs on a locked phone, `S1` is dropped — **2 buzzes** means synced and disconnected, and **5 buzzes** means a problem (including a dropped connection before sync finishes). With the app open, **1** = connected, **2** = done, **5** = problem. No check gesture in v1 (iPhone 14 has no Action button).
 - **Two phones:** both can be connected at once and both can change settings. The latest save wins, and the other phone shows the change.
@@ -67,7 +67,7 @@ This app will be used by **both the guide and the skier (who is DeafBlind)**, so
 |                                          |
 |  (When disconnected, primary button is:  |
 |   [ CONNECT TO GUIDE STICK ]             |
-|   "Stop, then press side button")        |  <- Large side button
+|   "Stop, then press side button twice")  |  <- Large side button
 |                                          |
 |  +------------------------------------+  |
 |  |  Logging: On-Command               |  |  <- 1-tap shortcut to Settings

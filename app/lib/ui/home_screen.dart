@@ -72,11 +72,11 @@ class HomeScreen extends StatelessWidget {
     return switch (m.phase) {
       LinkPhase.searching => BigButton(
           label: 'Stop searching',
-          detail: 'New phone: hold large side button 5 seconds. Paired phone: press it once',
+          detail: AppModel.buttonHelp,
           onPressed: m.cancelSearch),
       LinkPhase.connecting => const BigButton(label: 'Connecting', onPressed: null),
       _ => BigButton(
-          label: 'Connect to stick', detail: 'Stop skiing, then press the large side button', onPressed: m.search),
+          label: 'Connect to stick', detail: 'Stop skiing, then press large side button twice', onPressed: m.search),
     };
   }
 

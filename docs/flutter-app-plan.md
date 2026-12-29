@@ -116,15 +116,17 @@ No new physical buttons are added. Side `BtnB` changes from 5-step Setup Mode to
 
 | Action | Behavior |
 |---|---|
-| **Short press (sleeping)** | Wakes the screen for `10 s` and starts BLE for **already-paired phones only** (`60 s`). The skier stays asleep. Pressing again turns BLE off. Screen shows `BT READY` + stick name or ID. |
+| **Short press (sleeping)** | Wakes the screen for `10 s` and starts BLE for **already-paired phones only** (`60 s`). The skier stays asleep. Pressing again does nothing: `BtnB` never turns BLE off. Screen shows `BT READY` + stick name or ID. |
 | **Short press (awake)** | Wakes the screen for `10 s`. A second press within `5 s` confirms both people are stopped and starts BLE. Without it nothing else happens and ESP-NOW keeps running. |
+| **What users are told** | Paired phone: press **twice**. New phone: **hold 5 s**. Twice works whether the stick is asleep or awake, so the app never mentions a single press. |
+| **What ends BLE** | Any skiing control, every phone finishing, or no phone connecting within `60 s`. |
 | **Hold `5 s` (stopped)** | Opens pairing for **one new phone** for `60 s`. The hold is its own confirmation, so the skier can do it alone without the screen. |
 | **While connected to phone** | Screen shows `BT LINKED` + sync/config status. Any skiing control ends BLE and restores the skier link (§3). |
 | **Simulate link loss** | Moves from the `1.5 s` hold to the app's Diagnostics sheet, so a gloved hold never triggers a fake disconnect. |
 
 **Two situations:**
 - **First pairing (at home, with VoiceOver/Braille; the skier can do it alone):** once per phone and stick, including the spare stick. iOS requires a tap to approve pairing, so this cannot be done by buzzes alone. The app asks whose phone it is (skier or guide), then ends with a pocket check on a locked phone.
-- **Reconnecting (on the slopes, buzzes only):** the guide or skier presses `BtnB` while stopped. Both locked phones reconnect through a pending CoreBluetooth connection, sync and disconnect by themselves. Background auto-syncs skip the connect buzz (`S1`) so a quick sync can never merge into a false error count; the skier feels only the final outcome: **2** = sync finished (`S2`), **5** = problem (`S3`).
+- **Reconnecting (on the slopes, buzzes only):** the guide or skier presses `BtnB` twice while stopped. Both locked phones reconnect through a pending CoreBluetooth connection, sync and disconnect by themselves. Background auto-syncs skip the connect buzz (`S1`) so a quick sync can never merge into a false error count; the skier feels only the final outcome: **2** = sync finished (`S2`), **5** = problem (`S3`).
 - **Knowing the state without asking:** for a background auto-sync, **2 buzzes** means synced and disconnected, and **5 buzzes** means a problem (including a dropped connection before sync finishes). With the app open, **1 buzz** = connected, **2** = done, **5** = problem. Both phones are iPhone 14s, which have no Action button. Back Tap could be tried later, but may trigger by accident in a pocket.
 - **No buzz** means the phone did not connect. The phone cannot detect that, so the StickS3 screen shows the guide which phones connected. Skiing never depends on the phone.
 
@@ -228,7 +230,7 @@ Full screen wireframes, DeafBlind accessibility requirements (iOS VoiceOver, ref
 ## 10. Implementation Phases
 
 - **Phase 0 — Locked-iPhone Prototype, Firmware Defaults & NimBLE Integration:**
-  - **Status 2026-12-28:** the firmware items below are written on the `flutter-app` branch and build for the StickS3, but have not run on a real stick. Next: [`ble-bench-test.md`](ble-bench-test.md). Setup Mode moved to *hold the side button while turning the guide on*.
+  - **Status 2026-12-28:** the firmware items below are written on the `flutter-app` branch and run on the spare StickS3. Bench testing is partly done; results are in [`ble-bench-test.md`](ble-bench-test.md). Setup Mode moved to *hold the side button while turning the guide on*.
   - **First, a locked-iPhone prototype:** background reconnect after hours in a pocket, **a real 500 KB–1 MB bulk transfer + resume-from-`byte_offset` across iOS background suspension**, buzz counts (**2** = done, **5** = problem) felt and counted through ski clothes (direct vibration works on a locked iPhone 14 in a 10 s test, 2026-12-28), Focus/Silent mode, force-quit, and restart before first unlock. The v1 slopes flow depends on this.
   - Update `ski_config.h` defaults to Dec 26 values (`RABBIT2`, `FRONT_M5`, `BOTH_BK_ON`, `2-MTR_SPLIT`) with one-time NVS schema migration (`cfg_ver = 2`). Set fall detection to `7` (`SKI+FALL`) once it is implemented, following [`fall-detection-plan.md`](fall-detection-plan.md); until then leave it unchanged.
   - **Keep Setup Mode for now.** Move its entry so it does not clash with the new `BtnB` actions during development.
