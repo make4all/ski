@@ -150,7 +150,7 @@ The screen is hidden in the case, so listen: a **rising chime** when Bluetooth t
 - **Settings lock** (in the app): the stick refuses setting changes, Setup Mode, and demos started from the app or the skier's `BOOT` button. Holding the front button at power-on still starts the demo.
 - **Lost or replaced both phones:** over USB serial, send `PHONES CLEAR`. `PHONES` lists them.
 - **Defaults:** `RABBIT2`, `FRONT M5`, `BOTH BK: ON`, `2-MTR SPLIT`. Each guide unit changes to these once, on its first start with this version.
-- Code: `guide/phone_link.h` (Bluetooth), `libraries/SkiControl/src/ski_phone.h` (rules and byte layouts), `guide/build_opt.h` (library limits; required). Byte layouts: [`docs/ble-protocol.md`](../docs/ble-protocol.md).
+- Code: `guide/phone_link.h` (Bluetooth), `libraries/SkiControl/src/ski_phone.h` (rules and byte layouts), `guide/build_opt.h` (library limits; required; run `make clean` after changing it, or the old values stay in the build). Byte layouts: [`docs/ble-protocol.md`](../docs/ble-protocol.md).
 
 ---
 
