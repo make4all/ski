@@ -29,12 +29,14 @@ To go back: `git switch main`, then flash the guide again. The old firmware read
 | # | Do this | Expect | Result |
 |---|---|---|---|
 | B1 | Awake and linked: press the side button twice | The skier feels the sleep cue, **not** the link-lost alarm. Screen shows `BT READY` | |
-| B2 | With `BT READY` showing, push the stick. Repeat 10 times | Skier link back within 0.5 s. Serial shows `Bluetooth off (reason 0) in … ms`, then `Wi-Fi radio resumed` | |
+| B2 | With `BT READY` showing, push the stick. Repeat 10 times | Skier link back within 0.5 s. Serial shows `Bluetooth off (reason 0)`, then `skier link back in … ms (Bluetooth was on)`. That number must be 500 or less every time | |
 | B3 | Same, during a download. Repeat 10 times | Same. The app says the guide is skiing | |
 | B4 | During a download, take the phone out of range or turn off its Bluetooth, and push the stick at the same moment. Repeat 5 times | Same. This is the slowest case | |
 | B5 | Hold E-Stop while Bluetooth is on | E-Stop reaches the skier as soon as the link is back | |
 | B6 | Turn Bluetooth on and off 30 times | No restart, and B2 still passes afterwards | |
 | B7 | Let Bluetooth time out, wait 1 minute on battery, move the stick | Normal wake | |
+
+For B3 and B4 the logs must be large enough to take a while. A spare stick can be filled with made-up records: build with `-DSKI_BENCH_TOOLS` (`arduino-cli compile --build-property "compiler.cpp.extra_flags=-DSKI_BENCH_TOOLS"`), let both units fall asleep, and type `LOG FILL 40`. `LOG CLEAR` removes them. Never use that build for skiing.
 
 If the stick ever prints `restarting`, write down what you were doing. It restarts on purpose if Bluetooth will not let go of the radio, because that brings the skier link back.
 

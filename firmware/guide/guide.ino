@@ -377,6 +377,11 @@ void beginSleepRadioHandshake(uint32_t now, bool wasConn) {
   lastSleepTxMs = now;
 }
 
+// Times the return of the skier link, from the loop pass that noticed the control. Printed over USB.
+bool linkBackTiming = false;
+bool linkBackFromBt = false;
+uint32_t linkBackStartMs = 0;
+
 void wakeHardwareFromSleep(uint32_t now) {
   static uint32_t nextResumeTryMs = 0;
   static uint16_t resumeFailures = 0;
@@ -385,6 +390,11 @@ void wakeHardwareFromSleep(uint32_t now) {
   sleepWasConnected = false;
   remoteSleeping = false;
   ensureSpeakerAwake();
+  if (radio.isSuspended() && !linkBackTiming) {
+    linkBackTiming = true;
+    linkBackFromBt = !bt::isOff();
+    linkBackStartMs = now;
+  }
   bt::requestStop(kPhoneOffSkiing);  // no effect if Bluetooth is off
   if (radio.isSuspended()) {
     if (!bt::isOff()) {  // Wi-Fi may not start until Bluetooth has let go of the radio; loop() calls again
@@ -1629,6 +1639,52 @@ void clearLog(uint32_t now) {
   Serial.println("LOGCLEAR_OK");
 }
 
+#ifdef SKI_BENCH_TOOLS
+// Bench builds only: add made-up steering records until the flash is `pct` full, to test long downloads.
+// It blocks loop() for many seconds, so both units must be asleep. LOG CLEAR removes the records.
+void fillLog(uint32_t now, int pct) {
+  if (!ready || pct < 1 || pct > 80) {
+    Serial.println("LOGFILL_ERR usage: LOG FILL <1-80>");
+    return;
+  }
+  if (!engine.isSleeping() || !radio.isSuspended() || !bt::isOff()) {
+    Serial.println("LOGFILL_ERR let the guide fall asleep first, with Bluetooth off");
+    return;
+  }
+  flush(now, true);
+  const size_t target = (totalFsBytes / 100U) * static_cast<size_t>(pct);
+  uint32_t n = 0;
+  bool ok = true;
+  while (ok && fsUsed < target && fileCount < kMaxFiles) {
+    File f = LittleFS.open(kLogPath, FILE_APPEND);
+    if (!f) break;
+    while (ok && fsUsed < target && activeBytes < kLogFileBytes) {
+      LogRecord batch[32] = {};
+      for (LogRecord& r : batch) {
+        r.magic = ski_ctl::kLogMagic;
+        r.version = ski_ctl::kLogVersion;
+        r.type = static_cast<uint8_t>(ski_ctl::RecType::kSteer);
+        r.flags = n & 1U;
+        r.session_id = telemetry.sessionId();
+        r.aux = activeModes();
+        r.ts_ms = now;
+        r.p0 = static_cast<int32_t>(n++);
+      }
+      const size_t w = f.write(reinterpret_cast<const uint8_t*>(batch), sizeof(batch));
+      activeBytes += w;
+      fsUsed += w;
+      ok = w == sizeof(batch);
+      if (kWatchdogEnabled) esp_task_wdt_reset();
+    }
+    f.close();
+    if (activeBytes >= kLogFileBytes && !closeActive()) break;
+  }
+  refreshSpace();
+  Serial.printf("LOGFILL_%s records=%lu files=%u pct=%u\n", ok ? "OK" : "ERR", (unsigned long)n,
+                static_cast<unsigned>(fileCount), static_cast<unsigned>(usedPercent()));
+}
+#endif
+
 // `ms` = milliseconds past the second, when the phone sends them.
 bool phoneSerialCommand(const char* line);  // below phone_link.h
 
@@ -1667,6 +1723,10 @@ void handleCommand(uint32_t now, const char* line) {
       clearLog(now);
       Serial.println("LOGFORMAT_OK");
     }
+#ifdef SKI_BENCH_TOOLS
+  } else if (strncmp(line, "LOG FILL ", 9) == 0) {
+    fillLog(now, atoi(line + 9));
+#endif
   } else if (strcmp(line, "LOG DUMP") == 0) {
     dumpToSerial(now);
   } else if (phoneSerialCommand(line)) {
@@ -2008,6 +2068,13 @@ void loop() {
   // Normal skiing mode: evaluate PlanEngine at 200 Hz (or immediately on BtnA press)
   const bool connected = linkUp(now) && !fakeDisconnect;
   const bool justDisconnected = wasConnected && !connected;
+  if (linkBackTiming && (connected || engine.isSleeping())) {
+    linkBackTiming = false;
+    if (connected) {
+      Serial.printf("WAKE: skier link back in %lu ms (Bluetooth was %s)\n",
+                    (unsigned long)(millis() - linkBackStartMs), linkBackFromBt ? "on" : "off");
+    }
+  }
   if (connected && !wasConnected && !engine.isSleeping()) {
     speaker.playConnectedChime(now);
   }
