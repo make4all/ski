@@ -208,7 +208,7 @@ Use **NimBLE-Arduino** on the StickS3 with a single custom GATT service:
 
 | Option | How It Works | Pros | Cons |
 |---|---|---|---|
-| **1. Native iOS Share Sheet (`share_plus`) + iOS Files App** *(Recommended for v1)* | App saves every downloaded session locally in its `Documents/` folder (exposed in the built-in iOS **Files** app via `UIFileSharingEnabled`). Tapping **Export** opens the native iOS Share Sheet: **AirDrop**, **Mail**, **Messages**, **Save to Files**, or **Save to Google Drive** (if the Google Drive app is installed). | Zero OAuth/API credentials to maintain; works completely offline via AirDrop in the lodge; works identically on Android later via Android Share Sheet. | Manual 2-tap export at end of day. |
+| **1. Native iOS Share Sheet (`share_plus`) + iOS Files App** *(Recommended for v1)* | Downloaded logs and the app's index stay in private storage (`Application Support/logs/`), where the Files app cannot change them. Tapping **Export** saves the `.zip` in `Documents/` (shown in the built-in iOS **Files** app via `UIFileSharingEnabled`) and opens the native iOS Share Sheet: **AirDrop**, **Mail**, **Messages**, **Save to Files**, or **Save to Google Drive** (if the Google Drive app is installed). | Zero OAuth/API credentials to maintain; works completely offline via AirDrop in the lodge; works identically on Android later via Android Share Sheet. | Manual 2-tap export at end of day. |
 | **2. Direct Google Drive API Upload** *(Optional v2)* | App signs into Google via OAuth and auto-uploads directly to `Shared drives/DeafBlind-ski/` on Wi-Fi. | Hands-free auto-backup on Wi-Fi. | Requires Google Cloud OAuth setup, UW Shared Drive approval/scopes, token refresh, and offline retry queue. |
 
 ### Recommended Export File Format

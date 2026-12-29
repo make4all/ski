@@ -15,6 +15,8 @@ class LogsScreen extends StatelessWidget {
   const LogsScreen({super.key, required this.model});
   final AppModel model;
 
+  bool get _manySticks => {for (final d in model.days) d.stickId}.length > 1;
+
   @override
   Widget build(BuildContext context) => PageBody(children: [
         const ScreenTitle('Ski Logs'),
@@ -25,9 +27,9 @@ class LogsScreen extends StatelessWidget {
             OpenRow(
               title: dayName(d.day, year: true),
               detail: '${thousands(d.recordCount)} records, ${kilobytes(d.data.length)}\n'
-                  'Stick ${d.stickId}. ${d.exported ? 'Exported' : 'Ready to export'}'
+                  'Stick ${model.stickLabel(d.stickId)}. ${d.exported ? 'Exported' : 'Ready to export'}'
                   '${d.timeKnown ? '' : '\nTime unknown. Shown on the day it was synced'}',
-              spoken: '${dayName(d.day)}, ${thousands(d.recordCount)} records, '
+              spoken: '${dayName(d.day)}, ${_manySticks ? 'stick ${model.stickLabel(d.stickId)}, ' : ''}${thousands(d.recordCount)} records, '
                   '${d.exported ? 'exported' : 'not exported'}${d.timeKnown ? '' : ', time unknown'}',
               onTap: () => Navigator.of(context)
                   .push(MaterialPageRoute<void>(builder: (_) => DayScreen(model: model, day: d))),
@@ -46,7 +48,8 @@ Future<void> exportDay(BuildContext context, AppModel model, LogDay d) async {
   try {
     final now = DateTime.now();
     final (name, zip) = await Isolate.run(() => buildExport(d, now));
-    final file = File('${(await getTemporaryDirectory()).path}/$name');
+    // Kept, so it can also be found in the Files app.
+    final file = File('${(await getApplicationDocumentsDirectory()).path}/$name');
     await file.writeAsBytes(zip, flush: true);
     final r = await SharePlus.instance.share(ShareParams(
         files: [XFile(file.path, mimeType: 'application/zip')], subject: name, sharePositionOrigin: origin));
@@ -102,8 +105,10 @@ class DayScreen extends StatelessWidget {
             label: 'Delete $name',
             danger: true,
             onPressed: () async {
+              // `day` is from when this screen opened; it may have been exported since.
+              final exported = model.days.any((d) => d.key == day.key && d.exported);
               if (await confirm(context, 'Delete $name?',
-                  'This removes the logs from this phone. ${day.exported ? 'They were exported.' : 'They have not been exported.'}',
+                  'This removes the logs from the app. Exported files stay in the Files app. ${exported ? 'They were exported.' : 'They have not been exported.'}',
                   'Delete', danger: true)) {
                 await model.deleteDay(day);
                 if (context.mounted) Navigator.pop(context);

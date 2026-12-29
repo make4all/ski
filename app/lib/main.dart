@@ -24,8 +24,10 @@ Future<void> main() async {
           2: practiceLog(session: 86, records: 520, start: DateTime.now().subtract(const Duration(hours: 1))),
         })
       : await BleTransport.start();
-  final docs = await getApplicationDocumentsDirectory();
-  final store = LogStore(Directory('${docs.path}/${_practice ? 'practice' : 'logs'}'));
+  // Documents shows in the Files app, so it holds only exports. The app's own files stay out of reach.
+  const folder = _practice ? 'practice' : 'logs';
+  final docs = await getApplicationDocumentsDirectory(), private = await getApplicationSupportDirectory();
+  final store = LogStore(await moveStore(Directory('${docs.path}/$folder'), Directory('${private.path}/$folder')));
   await store.load();
   final model = AppModel(transport: transport, store: store, feedback: PhoneFeedback());
   model.announce = (text) {

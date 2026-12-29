@@ -14,6 +14,8 @@ class SignalsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Phone signals')),
+        bottomNavigationBar: SafeArea(
+            top: false, child: ListenableBuilder(listenable: model, builder: (_, _) => StatusBanner(model: model))),
         body: PageBody(children: [
           const SectionTitle('App open'),
           CardGroup(children: [
@@ -57,7 +59,6 @@ class SignalsScreen extends StatelessWidget {
       }
       return;
     }
-    await model.feedback.buzzLocked(s, '${s.label} test', after: delay, how: how);
-    model.announce?.call('Lock the phone now');
+    await model.pocketTest(s, after: delay, how: how);
   }
 }

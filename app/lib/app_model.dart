@@ -49,6 +49,9 @@ class AppModel extends ChangeNotifier {
   /// Address of the stick last connected.
   String? _address;
 
+  /// When this phone last set the stick's clock, on connecting.
+  DateTime? clockSetAt;
+
   /// This connection has fetched every log.
   bool _gotAll = false;
   StickStatus? status;
@@ -88,6 +91,14 @@ class AppModel extends ChangeNotifier {
       (store.settings['paired'] ??= <String, dynamic>{}) as Map<String, dynamic>;
 
   /// Sticks this phone is paired with: address to name.
+  void _rememberName(String address) {
+    _paired[address] = info!.label;
+    ((store.settings['names'] ??= <String, dynamic>{}) as Map)[info!.stickId] = info!.label;
+  }
+
+  /// The name of a stick seen before, or its ID. Kept after unpairing, for its logs.
+  String stickLabel(String stickId) => '${(store.settings['names'] as Map?)?[stickId] ?? stickId}';
+
   Map<String, String> get pairedSticks => _paired.map((k, v) => MapEntry(k, '$v'));
 
   DateTime? get lastSync => DateTime.tryParse('${store.settings['lastSync']}');
@@ -161,6 +172,21 @@ class AppModel extends ChangeNotifier {
       // A locked phone buzzes only the result, so counts never run together.
       feedback.buzzLocked(s, text);
     }
+  }
+
+  Timer? _pocket;
+
+  /// Buzzes a locked phone after a wait. What to do, and when it is over, stay
+  /// in the status banner: an announcement alone is easy to miss in Braille.
+  Future<void> pocketTest(PhoneSignal s, {required Duration after, LockedBuzz how = LockedBuzz.direct}) async {
+    _pocket?.cancel();
+    await feedback.buzzLocked(s, '${s.label} test', after: after, how: how);
+    final text = 'Pocket test. Lock the phone now. ${s.count} buzzes in ${after.inSeconds} seconds';
+    _say(text);
+    _pocket = Timer(after + Duration(milliseconds: (how.gapS * s.count * 1000).round() + 1000), () {
+      // Leave newer news alone.
+      if (statusLine == text) _say('Pocket test over. You should have felt ${s.count} buzzes');
+    });
   }
 
   void _onBluetooth(PhoneBluetooth b) {
@@ -264,6 +290,7 @@ class AppModel extends ChangeNotifier {
     try {
       info = await client.info();
       await client.syncTime();
+      clockSetAt = DateTime.now();
       status = await client.status();
       config = await client.config();
     } catch (_) {
@@ -276,8 +303,8 @@ class AppModel extends ChangeNotifier {
     }
     phase = LinkPhase.connected;
     _justPaired = !_paired.containsKey(address);
-    if (_paired[address] != info!.label) {
-      _paired[address] = info!.label;
+    if (_paired[address] != info!.label || stickLabel(info!.stickId) != info!.label) {
+      _rememberName(address);
       await store.saveIndex();
     }
     if (_justPaired) {
@@ -344,7 +371,7 @@ class AppModel extends ChangeNotifier {
   Future<void> setName(String name) => _do('Saved to stick', () async {
         await client.setName(name);
         info = await client.info();
-        _paired[_address!] = info!.label;
+        _rememberName(_address!);
         _justPaired = false;
         await store.saveIndex();
       });
@@ -525,6 +552,7 @@ class AppModel extends ChangeNotifier {
     _stopSearch();
     _rearm?.cancel();
     _failure?.cancel();
+    _pocket?.cancel();
     for (final s in _subs) {
       s.cancel();
     }

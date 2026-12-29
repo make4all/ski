@@ -36,9 +36,10 @@ void main() {
       await app.start();
       if (connect) {
         stick.pressSideButton();
-        while (!app.isConnected) {
+        while (!app.statusLine.startsWith('Connected')) {
           await Future<void>.delayed(const Duration(milliseconds: 5));
         }
+        await store.settled;
       }
       if (sync) await app.sync();
     });
@@ -121,6 +122,53 @@ void main() {
     expect(find.textContaining('Sync logs'), findsNothing);
   });
 
+  testWidgets('a pocket test keeps its instruction on screen, then says it is over', (t) async {
+    await open(t);
+    final said = <String>[];
+    app.announce = said.add;
+    await tab(t, 'Settings');
+    await t.ensureVisible(find.text('Demo phone signals'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Demo phone signals'));
+    await t.pumpAndSettle();
+    final row = find.text('Pocket test, done');
+    await t.ensureVisible(row);
+    await t.pumpAndSettle();
+    await t.tap(row);
+    await t.pumpAndSettle();
+    const start = 'Pocket test. Lock the phone now. 2 buzzes in 10 seconds';
+    const over = 'Pocket test over. You should have felt 2 buzzes';
+    expect(find.text(start), findsOneWidget);
+    await t.pump(const Duration(seconds: 9));
+    expect(find.text(start), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+    expect(find.text(over), findsOneWidget);
+    expect(said, [start, over]);
+  });
+
+  testWidgets('deleting a day just exported says so, and diagnostics shows the clock', (t) async {
+    await open(t, sync: true);
+    await tab(t, 'Logs');
+    await t.tap(find.text('1,420 records, 33 KB\nStick Primary. Ready to export'));
+    await t.pumpAndSettle();
+    await t.runAsync(() => app.exported(app.days.single));
+    await t.pumpAndSettle();
+    final delete = find.textContaining('Delete ');
+    await t.ensureVisible(delete);
+    await t.pumpAndSettle();
+    await t.tap(delete);
+    await t.pumpAndSettle();
+    expect(find.textContaining('They were exported.'), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await tab(t, 'Home');
+    await t.tap(find.byIcon(Icons.build_outlined));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Clock last set'), findsOneWidget);
+  });
+
   // Every screen, at normal and at the largest iPhone accessibility text size.
   for (final (text, dark) in [(1.0, false), (1.0, true), (3.1, false)]) {
     testWidgets('screens fit and meet contrast and target sizes, text x$text${dark ? ' dark' : ''}', (t) async {
@@ -148,7 +196,7 @@ void main() {
       await t.pumpAndSettle();
       await tab(t, 'Logs');
       await check('logs');
-      final row = find.text('1,420 records, 33 KB\nStick A3F2. Ready to export');
+      final row = find.text('1,420 records, 33 KB\nStick Primary. Ready to export');
       await t.ensureVisible(row);
       await t.pumpAndSettle();
       await t.tap(row);

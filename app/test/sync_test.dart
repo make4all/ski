@@ -373,4 +373,28 @@ void main() {
     expect(app.phase, LinkPhase.off);
     expect(buzz.open, isNot(contains(PhoneSignal.problem)));
   });
+
+  test('runs synced after an export make the day not exported again', () async {
+    await make(files: {1: practiceLog(session: 1, records: 50, start: DateTime(2026, 12, 26, 10))}, role: PhoneRole.guide);
+    stick.pressSideButton();
+    await until(() => app.isConnected);
+    await app.sync();
+    await app.exported(app.days.single);
+    expect(app.days.single.exported, isTrue);
+    stick.files[2] = practiceLog(session: 2, records: 60, start: DateTime(2026, 12, 26, 14));
+    await app.sync();
+    expect(app.days.single.recordCount, 110);
+    expect(app.days.single.exported, isFalse);
+  });
+
+  test('logs show the name of their stick, even after it is unpaired', () async {
+    await make();
+    expect(app.stickLabel('A3F2'), 'A3F2');
+    stick.pressSideButton();
+    await until(() => app.isConnected);
+    expect(app.stickLabel('A3F2'), 'Primary');
+    await app.setName('Red');
+    await app.forgetStick(PracticeTransport.address);
+    expect(app.stickLabel('A3F2'), 'Red');
+  });
 }

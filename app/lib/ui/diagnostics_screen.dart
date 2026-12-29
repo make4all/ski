@@ -28,6 +28,7 @@ class DiagnosticsScreen extends StatelessWidget {
             ('Memory used', '${s.flashTotal == 0 ? 0 : 100 * s.flashUsed ~/ s.flashTotal}% of ${kilobytes(s.flashTotal)}'),
             ('Battery', '${s.batteryMv} mV'),
             ('Temperature', '${s.tempC.toStringAsFixed(1)} °C'),
+            ('Clock last set', m.clockSetAt == null ? 'Unknown' : clock(m.clockSetAt!)),
           ]),
         const SectionTitle('Skier radio, last synced day'),
         if (h == null)

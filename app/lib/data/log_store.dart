@@ -59,8 +59,22 @@ class LogDay {
 
   String get key => _key(stickId, era, day);
   static String _key(String stick, int era, String day) => era == 0 ? '$stick $day' : '$stick $day #$era';
+  /// Marks an export of exactly these records. Runs synced later change the length.
+  String get _exportKey => '$key @${data.length}';
   int get recordCount => data.length ~/ recordSize;
   DecodedLog decode() => decodeLog(data, anchors: anchors);
+}
+
+/// Moves the store an earlier version kept in [old], and returns the folder to
+/// use. The rename is all or nothing; if it fails, [old] stays in use.
+Future<Directory> moveStore(Directory old, Directory now) async {
+  if (await File('${now.path}/index.json').exists() || !await old.exists()) return now;
+  try {
+    await now.parent.create(recursive: true);
+    return await old.rename(now.path);
+  } on FileSystemException {
+    return old;
+  }
 }
 
 /// Everything the app keeps on the phone, as plain files under [root].
@@ -166,8 +180,10 @@ class LogStore {
     for (final (stick, era) in {for (final f in files) (f.stickId, f.era)}) {
       final parts = await _split(stick, era);
       for (final e in parts.days.entries) {
-        out.add(LogDay(stick, e.key.$1, e.value.toBytes(), parts.anchors,
-            timeKnown: e.key.$2, exported: _exported.contains(LogDay._key(stick, era, e.key.$1)), era: era));
+        final data = e.value.toBytes();
+        LogDay day(bool exported) =>
+            LogDay(stick, e.key.$1, data, parts.anchors, timeKnown: e.key.$2, exported: exported, era: era);
+        out.add(day(_exported.contains(day(false)._exportKey)));
       }
     }
     out.sort((a, b) => b.day.compareTo(a.day));
@@ -231,12 +247,15 @@ class LogStore {
         await _replace(bin, keep.takeBytes());
       }
     }
-    _exported.remove(d.key);
+    _forgetExports(d);
     await saveIndex();
   }
 
+  void _forgetExports(LogDay d) => _exported.removeWhere((k) => k == d.key || k.startsWith('${d.key} @'));
+
   Future<void> markExported(LogDay d) async {
-    _exported.add(d.key);
+    _forgetExports(d);
+    _exported.add(d._exportKey);
     await saveIndex();
   }
 }
