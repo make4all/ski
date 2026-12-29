@@ -20,6 +20,7 @@ class AppModel extends ChangeNotifier {
     required this.feedback,
     this.announce,
     this.searchTime = const Duration(seconds: 60),
+    this.secondTry = const Duration(seconds: 8),
     SyncEngine Function(StickClient, LogStore)? engine,
   }) {
     client = StickClient(transport);
@@ -30,6 +31,9 @@ class AppModel extends ChangeNotifier {
   final LogStore store;
   final Feedback feedback;
   final Duration searchTime;
+
+  /// How long a failed first connection may take to come good.
+  final Duration secondTry;
 
   /// Sends text to VoiceOver and the Braille display.
   void Function(String text)? announce;
@@ -67,7 +71,7 @@ class AppModel extends ChangeNotifier {
   bool _expectDrop = false, _skiing = false, _syncOnConnect = false;
   bool _pairing = false;
   StreamSubscription<List<FoundStick>>? _scan;
-  Timer? _tick, _giveUp, _rearm;
+  Timer? _tick, _giveUp, _rearm, _failure;
 
   bool get isConnected => phase == LinkPhase.connected;
   bool get needsRole => isConnected && info?.myRole == PhoneRole.unset;
@@ -87,7 +91,7 @@ class AppModel extends ChangeNotifier {
       ..add(transport.bluetooth.listen(_onBluetooth))
       ..add(transport.connected.listen(_onConnected))
       ..add(transport.disconnected.listen((_) => _onDropped()))
-      ..add(transport.setUpFailed.listen((_) => _signal(PhoneSignal.problem, 'Sync failed. Logs are safe on stick')))
+      ..add(transport.setUpFailed.listen(_onSetUpFailed))
       ..add(client.statusChanges.listen((s) {
         status = s;
         if (s.skiingResumed) _skiing = true;
@@ -114,7 +118,36 @@ class AppModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _signal(PhoneSignal s, String text) {
+  /// Recent results with their buzzes and exact reasons, newest first. Shown in
+  /// Diagnostics.
+  List<Map<String, dynamic>> get history => ((store.settings['history'] ?? const []) as List).cast();
+
+  void _note(String text, {int buzzes = 0, String? why}) {
+    store.settings['history'] = [
+      {
+        'at': DateTime.now().toIso8601String(),
+        'text': text,
+        'buzzes': buzzes,
+        'locked': !onScreen,
+        'why': ?why,
+      },
+      ...history.take(39),
+    ];
+    store.saveIndex().ignore();
+  }
+
+  /// A waiting connection often fails once and works on the next try, a second
+  /// or two later. Report it only if that does not happen: a locked phone must
+  /// buzz one result.
+  void _onSetUpFailed(String why) {
+    _note('First try failed, trying again', why: why);
+    _failure?.cancel();
+    _failure = Timer(secondTry, () => _signal(PhoneSignal.problem, 'Sync failed. Logs are safe on stick', why: why));
+  }
+
+  void _signal(PhoneSignal s, String text, {String? why}) {
+    _failure?.cancel();
+    _note(text, buzzes: onScreen || s != PhoneSignal.connected ? s.count : 0, why: why);
     _say(text);
     if (onScreen) {
       feedback.play(s);
@@ -209,6 +242,7 @@ class AppModel extends ChangeNotifier {
   }
 
   Future<void> _onConnected(String address) async {
+    _failure?.cancel();
     _stopSearch();
     final wasPairing = _pairing;
     _pairing = false;
@@ -416,10 +450,11 @@ class AppModel extends ChangeNotifier {
     } on SyncFailed catch (e) {
       syncPercent = null;
       _signal(PhoneSignal.problem,
-          '${_skiing ? 'Guide is skiing. ' : ''}Sync failed at ${e.percent}%. Logs are safe on stick');
-    } catch (_) {
+          '${_skiing ? 'Guide is skiing. ' : ''}Sync failed at ${e.percent}%. Logs are safe on stick',
+          why: e.reason);
+    } catch (e) {
       syncPercent = null;
-      _signal(PhoneSignal.problem, 'Sync failed. Logs are safe on stick');
+      _signal(PhoneSignal.problem, 'Sync failed. Logs are safe on stick', why: '$e');
     } finally {
       syncPercent = null;
       notifyListeners();
@@ -464,6 +499,7 @@ class AppModel extends ChangeNotifier {
   void dispose() {
     _stopSearch();
     _rearm?.cancel();
+    _failure?.cancel();
     for (final s in _subs) {
       s.cancel();
     }

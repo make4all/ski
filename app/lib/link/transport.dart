@@ -25,7 +25,8 @@ abstract class StickTransport {
   /// Address of a stick that has just connected and is ready for messages.
   Stream<String> get connected;
   Stream<String> get disconnected;
-  /// A paired stick connected but could not be made ready.
+  /// A paired stick connected but could not be made ready. Gives the reason.
+  /// iOS has already been asked to connect again.
   Stream<String> get setUpFailed;
   Stream<(Channel, Uint8List)> get notifications;
 

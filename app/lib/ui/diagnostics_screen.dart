@@ -63,6 +63,11 @@ class DiagnosticsScreen extends StatelessWidget {
                     }
                   }
                 : null),
+        const SectionTitle('Recent messages'),
+        if (m.history.isEmpty)
+          const Text('None', style: TextStyle(fontSize: 18))
+        else
+          FactCard([for (final h in m.history.take(12)) (_when(h), _what(h))]),
         const SectionTitle('Paired sticks'),
         if (m.pairedSticks.isEmpty) const Text('None', style: TextStyle(fontSize: 18)),
         if (live && i != null)
@@ -99,6 +104,17 @@ class DiagnosticsScreen extends StatelessWidget {
       ]),
     );
   }
+
+  static String _when(Map<String, dynamic> h) {
+    final t = DateTime.parse(h['at'] as String);
+    return '${clock(t)} and ${t.second} s';
+  }
+
+  static String _what(Map<String, dynamic> h) => [
+        '${h['text']}',
+        if (h['buzzes'] != 0) '${h['buzzes']} ${h['buzzes'] == 1 ? 'buzz' : 'buzzes'}${h['locked'] == true ? ', locked' : ''}',
+        if (h['why'] != null) 'Reason: ${h['why']}',
+      ].join('. ');
 
   static String _phone(PhoneRole r) => switch (r) {
         PhoneRole.skier => "skier's phone",

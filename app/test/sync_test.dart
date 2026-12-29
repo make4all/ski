@@ -40,7 +40,8 @@ void main() {
     store.settings['paired'] = <String, dynamic>{PracticeTransport.address: 'Primary'};
     buzz = FakeFeedback();
     said.clear();
-    app = AppModel(transport: stick, store: store, feedback: buzz)..announce = said.add;
+    app = AppModel(transport: stick, store: store, feedback: buzz, secondTry: const Duration(milliseconds: 150))
+      ..announce = said.add;
     await app.start();
   }
 
@@ -53,6 +54,7 @@ void main() {
 
   tearDown(() async {
     app.dispose();
+    await store.settled;
     await dir.delete(recursive: true);
   });
 
@@ -69,6 +71,36 @@ void main() {
     expect(stick.commands, contains(Cmd.syncTime));
     expect(stick.files, isEmpty, reason: "the skier's phone has it, so the stick may delete it");
     expect(app.days.single.recordCount, 300);
+  });
+
+  test('a failed first try is not buzzed if the second works', () async {
+    await make();
+    app.onScreen = false;
+    stick.failSetUp('timed out');
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    stick.pressSideButton();
+    await until(() => buzz.locked.isNotEmpty && app.phase == LinkPhase.off);
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(buzz.locked, [PhoneSignal.done]);
+    expect(app.history.first['text'], startsWith('Sync done'));
+    expect(app.history.first['buzzes'], 2);
+    expect(app.history.last['why'], 'timed out');
+  });
+
+  test('repeated failed tries buzz the problem once', () async {
+    await make();
+    app.onScreen = false;
+    stick.failSetUp('timed out');
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    stick.failSetUp('not encrypted');
+    await until(() => buzz.locked.isNotEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(buzz.locked, [PhoneSignal.problem]);
+    expect(app.history.first['why'], 'not encrypted');
+    // The reasons survive a restart.
+    final again = LogStore(dir);
+    await again.load();
+    expect((again.settings['history'] as List).length, app.history.length);
   });
 
   test('a drop keeps the logs, buzzes 5, and the next sync continues', () async {

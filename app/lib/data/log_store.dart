@@ -61,7 +61,15 @@ class LogStore {
     settings = (j['settings'] as Map).cast();
   }
 
-  Future<void> saveIndex() => _replace(
+  Future<void> _lastSave = Future.value();
+
+  /// Done when every save asked for so far has finished.
+  Future<void> get settled => _lastSave.catchError((_) {});
+
+  /// Saves wait their turn: two at once would write the same temporary file.
+  Future<void> saveIndex() => _lastSave = _lastSave.catchError((_) {}).then((_) => _writeIndex());
+
+  Future<void> _writeIndex() => _replace(
       _index,
       utf8.encode(jsonEncode({
         'files': [for (final f in files) f.toJson()],

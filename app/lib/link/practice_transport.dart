@@ -58,7 +58,11 @@ class PracticeTransport implements StickTransport {
   @override
   Stream<String> get disconnected => _down.stream;
   @override
-  Stream<String> get setUpFailed => const Stream.empty();
+  Stream<String> get setUpFailed => _failed.stream;
+  final _failed = StreamController<String>.broadcast();
+
+  /// The next connection gets no further than this.
+  void failSetUp(String why) => _failed.add(why);
   @override
   Stream<(Channel, Uint8List)> get notifications => _notes.stream;
 

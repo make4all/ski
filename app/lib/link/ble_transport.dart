@@ -123,7 +123,7 @@ class BleTransport implements StickTransport {
       // This also cancels the waiting connection, so ask iOS for it again.
       await d.disconnect().catchError((_) {});
       if (_armed.contains(d.remoteId.str)) {
-        _failed.add(d.remoteId.str);
+        _failed.add('$e');
         reconnectWhenSeen(d.remoteId.str).ignore();
       }
       final text = '$e'.toLowerCase();
