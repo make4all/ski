@@ -35,7 +35,7 @@ To go back: `git switch main`, then flash the guide again. The old firmware read
 | B5 | Hold E-Stop while Bluetooth is on | E-Stop reaches the skier as soon as the link is back | |
 | B6 | Turn Bluetooth on and off 30 times | No restart, and B2 still passes afterwards | |
 | B7 | Let Bluetooth time out, wait 1 minute on battery, move the stick | Normal wake | |
-| B8 | Turn Bluetooth on, then press the side button to turn it off. Repeat 10 times, with and without a phone connected | `Bluetooth off (reason 3)` each time. No restart | |
+| B8 | With both units asleep, press the side button twice. Repeat 5 times with different gaps, up to 10 s | Bluetooth stays on every time. No restart. Pushing the stick turns it off | |
 | B9 | Bench build only: type `RESTART` with Bluetooth off, then again with it on | The stick starts normally and the skier link comes back both times | |
 
 For B3 and B4 the logs must be large enough to take a while. A spare stick can be filled with made-up records: build with `-DSKI_BENCH_TOOLS` (`arduino-cli compile --build-property "compiler.cpp.extra_flags=-DSKI_BENCH_TOOLS"`), let both units fall asleep, and type `LOG FILL 40`. `LOG CLEAR` removes them. Never use that build for skiing.

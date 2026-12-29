@@ -143,7 +143,8 @@ Bluetooth and the skier link share one radio, so Bluetooth runs only while you a
 | Press, guide asleep | Paired phones can connect for 60 s. Both units stay asleep |
 | Press, guide awake | Asks `Both stopped?`. Press again within 5 s to confirm; both units then sleep and Bluetooth turns on |
 | Hold 5 s | One new phone can pair for 60 s (two phones at most) |
-| Press while Bluetooth is on | Bluetooth off |
+| Press while Bluetooth is on | Nothing, so pressing twice always works, awake or asleep |
+| Move the stick, or use any skiing control | Bluetooth off, skier link back |
 
 The screen is hidden in the case, so listen: a **rising chime** when Bluetooth turns off means at least one phone finished; each phone buzzes its own result. A **low tone** means no phone connected in time, or the press was refused (a skiing control was used in the last 10 s, or no phone is paired yet).
 

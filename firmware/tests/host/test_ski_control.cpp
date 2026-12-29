@@ -1751,10 +1751,14 @@ static void test_phone_button() {
     b.update(t + 100, true, asleep, on, q);
     return b.update(t + 200, false, asleep, on, q);
   };
-  {  // Asleep: one press connects, the next turns Bluetooth off.
+  {  // Asleep: one press connects. More presses do nothing, however late, but a 5 s hold still pairs.
     phone::PhoneButton b;
     CHECK(tap(b, 1000, true, false, 0) == ButtonEvent::kConnect);
-    CHECK(tap(b, 3000, true, true, 0) == ButtonEvent::kStop);
+    CHECK(tap(b, 3000, true, true, 0) == ButtonEvent::kNone);
+    CHECK(tap(b, 5500, true, true, 0) == ButtonEvent::kNone);
+    CHECK(tap(b, 40000, true, true, 0) == ButtonEvent::kNone);
+    CHECK(b.update(50000, true, true, true, quiet) == ButtonEvent::kPressed);
+    CHECK(b.update(55000, true, true, true, quiet) == ButtonEvent::kPair);
   }
   {  // Awake: needs a second press within 5 s.
     phone::PhoneButton b;

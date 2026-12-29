@@ -1808,11 +1808,6 @@ void handlePhoneButton(uint32_t now) {
     case ButtonEvent::kPair:
       bt::start(now, true);
       break;
-    case ButtonEvent::kStop:
-      ensureSpeakerAwake();
-      speaker.playSleepChime(now);
-      bt::requestStop(kPhoneOffButton);
-      break;
     case ButtonEvent::kRefused:
       bt::say(now, "Controls in use", "Wait 10 s");
       speaker.playResetRefused(now);

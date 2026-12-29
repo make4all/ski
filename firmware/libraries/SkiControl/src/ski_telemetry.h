@@ -75,7 +75,7 @@ enum PhoneOff : uint8_t {
   kPhoneOffSkiing = 0,   // a skiing control was used
   kPhoneOffDone = 1,     // every phone finished
   kPhoneOffTimeout = 2,  // nobody connected in time
-  kPhoneOffButton = 3,   // side button
+  kPhoneOffButton = 3,   // side button; not used any more
   kPhoneOffCommand = 4,  // demo or simulated link loss asked for by the app
   kPhoneOffFailed = 5,   // Bluetooth did not start
 };

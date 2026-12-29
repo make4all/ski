@@ -290,7 +290,6 @@ enum class ButtonEvent : uint8_t {
   kAskAgain,  // awake: a second press within 5 s confirms that both people are stopped
   kConnect,   // turn Bluetooth on for the phones already paired
   kPair,      // held 5 s: let one new phone pair
-  kStop,      // turn Bluetooth off
   kRefused,   // awake, and a skiing control was used in the last 10 s
 };
 
@@ -332,7 +331,9 @@ class PhoneButton {
     if (down || !was_down_) return ButtonEvent::kNone;
     was_down_ = false;
     if (held_ || now - down_ms_ > kShortMs) return ButtonEvent::kNone;  // let go before 5 s
-    if (bt_on) return ButtonEvent::kStop;
+    // Never turns Bluetooth off: the guide cannot see whether the unit is asleep, and may press once too
+    // often. Any skiing control turns it off, and so does finishing or finding no phone.
+    if (bt_on) return ButtonEvent::kNone;
     if (asleep) return ButtonEvent::kConnect;
     if (busy) return ButtonEvent::kRefused;
     if (waitingForConfirm(now)) {
