@@ -32,7 +32,7 @@ To go back: `git switch main`, then flash the guide again. The old firmware read
 | B2 | With `BT READY` showing, push the stick. Repeat 10 times | Skier link back within 0.5 s. Serial shows `Bluetooth off (reason 0)`, then `skier link back in … ms (Bluetooth was on)`. That number must be 500 or less every time | Pass, 12-28: 18 pushes over all builds, 113–292 ms. 5 of them on the latest build, 113–222 ms |
 | B3 | Same, during a download. Repeat 10 times | Same. The app says the guide is skiing | Partly, 12-28: at least one push during a download, 169 ms. Most were with the phone connected but idle |
 | B4 | During a download, take the phone out of range or turn off its Bluetooth, and push the stick at the same moment. Repeat 5 times | Same. This is the slowest case | Not hit yet: the phone was already gone each time |
-| B5 | Hold E-Stop while Bluetooth is on | E-Stop reaches the skier as soon as the link is back | |
+| B5 | Hold E-Stop while Bluetooth is on | E-Stop reaches the skier as soon as the link is back | Pass, 12-28 (reported fast) |
 | B6 | Turn Bluetooth on and off 30 times | No restart, and B2 still passes afterwards | |
 | B7 | Let Bluetooth time out, wait 1 minute on battery, move the stick | Normal wake | |
 | B8 | With both units asleep, press the side button twice. Repeat 5 times with different gaps, up to 10 s | Bluetooth stays on every time. No restart. Pushing the stick turns it off | Partly, 12-28: double presses work awake. Different gaps while asleep not recorded |
