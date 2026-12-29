@@ -68,6 +68,17 @@ Each script auto-discovers the newest session folder under `data/` or `firmware/
    python3 data/analyze_race_response.py [LOG_DIR] [--plots] [--json OUT.json]
    ```
 
+10. **`render_run_videos.py`** (tests: `test_render_run_videos.py`)
+   - Renders per-run H.264 `.mp4` videos (`15 fps` default, `--fps` configurable, native `1.0x` real time for iMovie and alignment review) into `<DAY_DIR>/run_videos/` across any or all ski-day folders (`--all-days`):
+     - `<run_id>_combined.mp4` (`1280×720`, 16:9): 2-skier GPS track animation on top + simple non-simulated pressed-log strip below (exact 16:9 so iMovie never crops top or bottom).
+     - `<run_id>_tracks.mp4` (`1280×720`, 16:9): standalone 2-skier `.slopes` GPS track animation in a moving local Guide-POV window (`Downhill ↑` so `Left = Skier's Left`, showing live speeds, altitudes, dyad distance, visited `RawGPS.csv` fix ticks, command onset markers pinned on the skier's trail, and a North-up full-run overview inset).
+     - `<run_id>_strip.mp4` (`1280×270`): standalone simple non-simulated pressed-log strip (`guide ts_ms`, wall time, active modes, overlapping camera clip timestamps, logged press chips, 2D stick circle, and steady body-location figure).
+     - `<run_id>_<CLIP>.mp4` (`1920×1080`, 16:9, e.g. Day 2 `run_4_IMG_9777.mp4`): aligns the overlapping camera video (`1280×720` top-left with original audio muxed via `mux_audio.swift`) directly with the corresponding `run_4_combined` window (`640×720` 2-skier GPS tracks top-right + `1920×360` pressed-log strip below, evaluated at the container's native frame timestamps).
+   ```bash
+   python3 data/render_run_videos.py --list --all-days
+   python3 data/render_run_videos.py --all-days [--workers 3]
+   ```
+
 ---
 
 ## Analysis-Ready CSV Datasets (`commands.csv` & `turns.csv`)

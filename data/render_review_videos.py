@@ -32,6 +32,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import align_slopes as ASL  # noqa: E402
 import video_sync as VS  # noqa: E402
 from timing_review import load_events  # noqa: E402
 
@@ -39,9 +40,148 @@ FONT = cv2.FONT_HERSHEY_SIMPLEX
 STRIP_H = 270
 RELEASE_FADE_MS = 250
 
-# Clip name -> hands region (x, y, w, h in ORIGINAL pixels) for the zoom inset. Only clips where the guide's
-# hands are actually in view get one (GX010007, Race 4, is mounted so the hands are not visible).
-HANDS_ROI = {"GX010005": (1300, 2650, 1050, 840), "GX010006": (1450, 2650, 1050, 840)}
+# Clip name -> fallback (cx, cy, crop_w, crop_h) in 3840x3840 pixels for the tracked controller zoom inset.
+# Only clips where the guide's hands are actually in view get one (GX010007, Race 4, is mounted higher so the hands
+# are not visible). A 460x368 crop drawn at 38-44% of pane width gives ~3.3-3.6x magnification (vs. 1.24x at 1050x840).
+HANDS_ROI = {"GX010005": (1980, 3050, 460, 368), "GX010006": (1920, 3260, 460, 368)}
+
+
+class ControllerTracker:
+    """Smoothly tracks the bright orange PLA controller case in the lower hand zone of 4K GoPro frames."""
+
+    def __init__(self, clip_name: str, frame_w: int, frame_h: int) -> None:
+        fb_cx, fb_cy, base_cw, base_ch = HANDS_ROI[clip_name]
+        sx, sy = frame_w / 3840.0, frame_h / 3840.0
+        self.w = frame_w
+        self.h = frame_h
+        self.crop_w = max(32, int(round(base_cw * sx)))
+        self.crop_h = max(26, int(round(base_ch * sy)))
+        self.cx = fb_cx * sx
+        self.cy = fb_cy * sy
+        self.initialized = False
+        self.alpha = 0.25
+
+    def detect_center(self, frame: np.ndarray) -> Optional[Tuple[float, float]]:
+        h, w = frame.shape[:2]
+        stride = max(1, w // 960)
+        x0, x1 = int(0.12 * w), int(0.88 * w)
+        y0, y1 = int(0.58 * h), h
+        sub = frame[y0:y1:stride, x0:x1:stride]
+        if sub.size == 0:
+            return None
+        b = sub[:, :, 0].astype(np.int16)
+        g = sub[:, :, 1].astype(np.int16)
+        r = sub[:, :, 2].astype(np.int16)
+        # Warm orange PLA case (higher green than blue, rejecting crimson gate poles and upper-frame bibs)
+        mask = (r >= 95) & ((r - g) >= 32) & ((g - b) >= 12) & ((r - b) >= 60)
+        ys, xs = np.nonzero(mask)
+        min_pts = max(8, 20 // max(1, (4 // stride) ** 2)) if stride < 4 else 20
+        if len(xs) < min_pts:
+            return None
+        fx = xs.astype(np.float32) * stride + x0
+        fy = ys.astype(np.float32) * stride + y0
+        mx, my = float(np.median(fx)), float(np.median(fy))
+        rad_x, rad_y = 320.0 * (w / 3840.0), 280.0 * (h / 3840.0)
+        near = (np.abs(fx - mx) <= rad_x) & (np.abs(fy - my) <= rad_y)
+        if int(np.count_nonzero(near)) < max(6, min_pts - 4):
+            return None
+        px0, px1 = np.percentile(fx[near], [5, 95])
+        py0, py1 = np.percentile(fy[near], [5, 95])
+        # Offset slightly up-left from the orange body/arch center onto the metal thumbstick & gloved thumbs
+        tx = 0.5 * float(px0 + px1) - 30.0 * (w / 3840.0)
+        ty = 0.5 * float(py0 + py1) - 26.0 * (h / 3840.0)
+        return (tx, ty)
+
+    def next_roi(self, frame: np.ndarray) -> Tuple[int, int, int, int]:
+        det = self.detect_center(frame)
+        if det is not None:
+            tx, ty = det
+            if not self.initialized:
+                self.cx, self.cy = tx, ty
+                self.initialized = True
+            else:
+                max_step = 180.0 * (self.w / 3840.0)
+                dx = float(np.clip(tx - self.cx, -max_step, max_step))
+                dy = float(np.clip(ty - self.cy, -max_step, max_step))
+                self.cx += self.alpha * dx
+                self.cy += self.alpha * dy
+        x = int(np.clip(round(self.cx - self.crop_w / 2.0), 0, max(0, self.w - self.crop_w)))
+        y = int(np.clip(round(self.cy - self.crop_h / 2.0), 0, max(0, self.h - self.crop_h)))
+        return (x, y, self.crop_w, self.crop_h)
+
+
+class SkierGpsTrack:
+    """Interpolates live skier GPS speed (m/s, km/h), altitude (m), and spatial fall-line terrain slope (deg, %)."""
+
+    def __init__(self, raw_pts: np.ndarray, chord_radius_m: float = 25.0) -> None:
+        self.t = raw_pts[:, 0].astype(float) if len(raw_pts) else np.zeros(0, dtype=float)
+        self.alt = raw_pts[:, 3].astype(float) if len(raw_pts) else np.zeros(0, dtype=float)
+        self.spd = raw_pts[:, 5].astype(float) if len(raw_pts) else np.zeros(0, dtype=float)
+        self.slope_deg = np.zeros(len(self.t), dtype=float)
+        if len(self.t) < 2:
+            return
+
+        lat0 = float(np.median(raw_pts[:, 1]))
+        lon0 = float(np.median(raw_pts[:, 2]))
+        mx = (raw_pts[:, 2].astype(float) - lon0) * 111320.0 * math.cos(math.radians(lat0))
+        my = (raw_pts[:, 1].astype(float) - lat0) * 111132.0
+
+        n = len(self.t)
+        for i in range(n):
+            j0, j1 = i, i
+            while j0 > 0:
+                step_h = math.hypot(mx[j0] - mx[j0 - 1], my[j0] - my[j0 - 1])
+                if step_h > 120.0 or (self.t[j0] - self.t[j0 - 1]) > 120.0:
+                    break
+                j0 -= 1
+                if math.hypot(mx[i] - mx[j0], my[i] - my[j0]) >= chord_radius_m:
+                    break
+            while j1 < n - 1:
+                step_h = math.hypot(mx[j1 + 1] - mx[j1], my[j1 + 1] - my[j1])
+                if step_h > 120.0 or (self.t[j1 + 1] - self.t[j1]) > 120.0:
+                    break
+                j1 += 1
+                if math.hypot(mx[j1] - mx[i], my[j1] - my[i]) >= chord_radius_m:
+                    break
+            dh = math.hypot(mx[j1] - mx[j0], my[j1] - my[j0])
+            dz = float(self.alt[j0] - self.alt[j1])  # positive = downhill descent
+            if dh >= 10.0:
+                self.slope_deg[i] = math.degrees(math.atan2(dz, dh))
+
+    @classmethod
+    def from_day_dir(cls, day_dir: Path) -> Optional["SkierGpsTrack"]:
+        slopes = sorted(day_dir.glob("*.slopes"))
+        skier = [p for p in slopes if "skier" in p.name.lower()]
+        chosen = skier[0] if skier else (slopes[0] if slopes else None)
+        if chosen is None:
+            return None
+        pts = ASL.load_slopes_gps(chosen, "RawGPS.csv")
+        return cls(pts) if len(pts) >= 2 else None
+
+    def query_at_guide_ms(self, g_ms: float) -> Optional[Dict[str, float]]:
+        if len(self.t) < 2:
+            return None
+        u = VS.TS0_UNIX_S + g_ms / 1000.0
+        if u < self.t[0] - 10.0 or u > self.t[-1] + 10.0:
+            return None
+        idx = int(np.searchsorted(self.t, u))
+        nearest_dt = min(
+            abs(u - self.t[min(len(self.t) - 1, idx)]),
+            abs(u - self.t[max(0, idx - 1)]),
+        )
+        if nearest_dt > 45.0:
+            return None
+        spd_mps = float(np.interp(u, self.t, self.spd))
+        sl_deg = float(np.interp(u, self.t, self.slope_deg))
+        alt_m = float(np.interp(u, self.t, self.alt))
+        grade_pct = 100.0 * math.tan(math.radians(sl_deg))
+        return {
+            "speed_mps": spd_mps,
+            "speed_kmh": spd_mps * 3.6,
+            "slope_deg": sl_deg,
+            "grade_pct": grade_pct,
+            "alt_m": alt_m,
+        }
 
 # name -> job. start_guide_ms is on the guide clock; the window length is dur_s.
 JOBS: Dict[str, Dict[str, Any]] = {
@@ -177,7 +317,7 @@ class Clip:
 # ----------------------------------------------------------------------------------------------------- drawing
 def put(img, s: str, org: Tuple[int, int], scale: float = 0.6, color=(255, 255, 255), thick: int = 1, outline: bool = False):
     if outline:
-        cv2.putText(img, s, org, FONT, scale, (0, 0, 0), thick + 3, cv2.LINE_AA)
+        cv2.putText(img, s, org, FONT, scale, (0, 0, 0), thick + 2, cv2.LINE_AA)
     cv2.putText(img, s, org, FONT, scale, color, thick, cv2.LINE_AA)
 
 
@@ -216,16 +356,30 @@ def chip_for(e: Dict[str, Any]) -> str:
 BODY = {"chestL": (38, 70), "chestR": (62, 70), "armLup": (18, 78), "armLlo": (10, 112), "armRwr": (90, 112)}
 
 
-def draw_strip(width: int, g_ms: float, events: List[Dict[str, Any]], clip_lines: List[str]) -> np.ndarray:
+def draw_strip(
+    width: int,
+    g_ms: float,
+    events: List[Dict[str, Any]],
+    clip_lines: List[str],
+    skier_kin: Optional[Dict[str, float]] = None,
+) -> np.ndarray:
     img = np.full((STRIP_H, width, 3), (30, 18, 12), np.uint8)  # BGR dark navy
     active = [e for e in events if e["ts"] <= g_ms < e["end_ms"]]
     recent = [e for e in events if e["end_ms"] <= g_ms < e["end_ms"] + RELEASE_FADE_MS]
-    # left: times
+    # left: times + skier speed & terrain slope
     y = 34
     put(img, f"guide ts_ms {int(round(g_ms))}", (18, y), 0.8, (255, 255, 255), 2)
     y += 30
     put(img, f"wall {VS.wall_clock(g_ms)} (-07:00)", (18, y), 0.65, (200, 190, 180))
-    y += 26
+    if skier_kin is not None:
+        y += 30
+        kin_s = (
+            f"skier {skier_kin['speed_kmh']:4.1f} km/h ({skier_kin['speed_mps']:3.1f} m/s)   "
+            f"slope {skier_kin['slope_deg']:4.1f} deg ({skier_kin['grade_pct']:2.0f}%)   "
+            f"alt {skier_kin['alt_m']:4.0f} m"
+        )
+        put(img, kin_s, (18, y), 0.60, (140, 235, 255), 2)
+    y += 28
     for ln in clip_lines:
         put(img, ln, (18, y), 0.5, (180, 170, 160))
         y += 20
@@ -288,19 +442,34 @@ def fit(img: np.ndarray, w: int, h: int) -> np.ndarray:
     return cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA)
 
 
-def pane(clip: Clip, frame: Optional[np.ndarray], idx: int, w: int, h: int, roi_inset: bool) -> np.ndarray:
+def pane(
+    clip: Clip,
+    frame: Optional[np.ndarray],
+    idx: int,
+    w: int,
+    h: int,
+    roi_inset: bool,
+    tracker: Optional[ControllerTracker] = None,
+    skier_kin: Optional[Dict[str, float]] = None,
+) -> np.ndarray:
     out = np.zeros((h, w, 3), np.uint8)
     if frame is not None:
         out = fit(frame, w, h)
         if roi_inset and clip.name in HANDS_ROI:
-            x, y, rw, rh = HANDS_ROI[clip.name]
+            if tracker is not None:
+                x, y, rw, rh = tracker.next_roi(frame)
+            else:
+                cx0, cy0, rw, rh = HANDS_ROI[clip.name]
+                x = int(np.clip(cx0 - rw // 2, 0, max(0, clip.w - rw)))
+                y = int(np.clip(cy0 - rh // 2, 0, max(0, clip.h - rh)))
             crop = frame[y:y + rh, x:x + rw]
-            iw = int(w * 0.34)
+            iw = int(w * (0.44 if w <= 800 else 0.38))
             ih = int(iw * rh / rw)
-            ins = cv2.resize(crop, (iw, ih), interpolation=cv2.INTER_AREA)
+            interp = cv2.INTER_CUBIC if iw > rw else cv2.INTER_AREA
+            ins = cv2.resize(crop, (iw, ih), interpolation=interp)
             out[h - ih - 6:h - 6, w - iw - 6:w - 6] = ins
             cv2.rectangle(out, (w - iw - 6, h - ih - 6), (w - 6, h - 6), (255, 255, 255), 2)
-            put(out, "hands (zoom)", (w - iw, h - ih - 12), 0.45, (255, 255, 255), 1, True)
+            put(out, "controller (zoom)", (w - iw, h - ih - 12), 0.45, (255, 255, 255), 1, True)
             # where the zoom comes from
             sx, sy = w / clip.w, h / clip.h
             cv2.rectangle(out, (int(x * sx), int(y * sy)), (int((x + rw) * sx), int((y + rh) * sy)), (0, 255, 255), 1)
@@ -309,6 +478,13 @@ def pane(clip: Clip, frame: Optional[np.ndarray], idx: int, w: int, h: int, roi_
         put(out, f"{clip.name}: not recording yet", (10, 28), 0.7, (0, 200, 255), 2, True)
     else:
         put(out, f"{clip.name}  t = {fmt_t(float(t))} s   frame {idx}", (10, 28), 0.7, (0, 255, 255), 2, True)
+    if skier_kin is not None:
+        k_scale = 0.50 if w <= 800 else 0.62
+        k_txt = (
+            f"skier {skier_kin['speed_kmh']:4.1f} km/h ({skier_kin['speed_mps']:3.1f} m/s)  |  "
+            f"slope {skier_kin['slope_deg']:4.1f} deg ({skier_kin['grade_pct']:2.0f}%)"
+        )
+        put(out, k_txt, (10, 56 if w > 800 else 52), k_scale, (235, 250, 255), 2 if w > 800 else 1, True)
     return out
 
 
@@ -323,7 +499,13 @@ def ensure_mux_tool() -> Path:
     return out
 
 
-def render_job(key: str, job: Dict[str, Any], out_dir: Path, events: List[Dict[str, Any]]) -> Path:
+def render_job(
+    key: str,
+    job: Dict[str, Any],
+    out_dir: Path,
+    events: List[Dict[str, Any]],
+    skier_gps: Optional[SkierGpsTrack] = None,
+) -> Path:
     clips = [Clip(n) for n in job["clips"]]
     primary = clips[0]
     pair = len(clips) == 2
@@ -360,20 +542,24 @@ def render_job(key: str, job: Dict[str, Any], out_dir: Path, events: List[Dict[s
     lines = [f"{c.name} ({c.info['device']}): t0 = {c.info['t0_ts_ms'] + c.info['offset_ms']:.0f} ms, "
              f"{c.info['basis']}, +/-{c.info['uncertainty_ms']} ms" for c in clips]
     t_start = time.time()
+    primary_tracker = (
+        ControllerTracker(primary.name, primary.w, primary.h) if primary.name in HANDS_ROI else None
+    )
     for k in range(n_out):
         i = i0 + k
         fr = primary.get(i)
         if fr is None:
             break
         g = VS.guide_ms(primary.info, float(primary.times[i]))
-        left = pane(primary, fr, i, w1, vh, True)
+        kin = skier_gps.query_at_guide_ms(g) if skier_gps is not None else None
+        left = pane(primary, fr, i, w1, vh, True, primary_tracker, kin)
         if pair:
             j = sec.index_at(VS.video_t(sec.info, g))
-            right = pane(sec, sec.get(j), j, w2, vh, False)
+            right = pane(sec, sec.get(j), j, w2, vh, False, None, kin)
             canvas = np.hstack([left, np.zeros((vh, 8, 3), np.uint8), right])
         else:
             canvas = left
-        strip = draw_strip(width, g, events, lines)
+        strip = draw_strip(width, g, events, lines, kin)
         wr.write(np.vstack([canvas, strip]))
         if k % 300 == 0:
             el = time.time() - t_start
@@ -413,10 +599,11 @@ def main() -> int:
     if not keys:
         ap.error("name a job, or use --all / --list")
     events = load_events(VS.DAY_DIR / "events.csv", VS.SESSION)
+    skier_gps = SkierGpsTrack.from_day_dir(VS.DAY_DIR)
     args.out.mkdir(parents=True, exist_ok=True)
     for k in keys:
         print(f"== {k}: {JOBS[k]['title']}")
-        render_job(k, JOBS[k], args.out, events)
+        render_job(k, JOBS[k], args.out, events, skier_gps)
     return 0
 
 
