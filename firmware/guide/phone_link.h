@@ -917,7 +917,7 @@ void turnedOff(uint32_t now) {
   for (Link& l : links) l = Link();
   pairing = false;
   portEXIT_CRITICAL(&lock);
-  const uint32_t took = now - stopStartMs;
+  const uint32_t took = static_cast<uint32_t>(std::max<int32_t>(0, ski::elapsedMs(now, stopStartMs)));
   telemetry.logLink(now, kLinkPhoneOff, activeModes(), static_cast<int32_t>(now - onMs), stopWhy,
                     static_cast<int32_t>(took));
   Serial.printf("PHONE: Bluetooth off (reason %u) in %lu ms\n", static_cast<unsigned>(stopWhy), (unsigned long)took);
@@ -1143,7 +1143,9 @@ void poll(uint32_t now) {
     }
     case State::kStopping:
       if (stopFinished && !stopFailed) return turnedOff(now);
-      if (stopFinished || now - stopStartMs >= kStopLimitMs) {
+      // Signed: the side button calls requestStop() earlier in this same pass, so stopStartMs can be a few
+      // ms ahead of `now`.
+      if (stopFinished || ski::elapsedMs(now, stopStartMs) >= static_cast<int32_t>(kStopLimitMs)) {
         // ESP-NOW cannot start while Bluetooth holds the radio. A restart brings the skier link back.
         Serial.println("PHONE: Bluetooth would not stop -> restarting");
         ESP.restart();

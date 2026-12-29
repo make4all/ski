@@ -1726,6 +1726,9 @@ void handleCommand(uint32_t now, const char* line) {
 #ifdef SKI_BENCH_TOOLS
   } else if (strncmp(line, "LOG FILL ", 9) == 0) {
     fillLog(now, atoi(line + 9));
+  } else if (strcmp(line, "RESTART") == 0) {
+    Serial.printf("RESTART: Bluetooth is %s\n", bt::isOff() ? "off" : "on");
+    ESP.restart();
 #endif
   } else if (strcmp(line, "LOG DUMP") == 0) {
     dumpToSerial(now);
