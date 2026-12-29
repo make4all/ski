@@ -45,6 +45,12 @@ class AppModel extends ChangeNotifier {
   LinkPhase phase = LinkPhase.off;
   PhoneBluetooth bluetooth = PhoneBluetooth.unknown;
   StickInfo? info;
+
+  /// Address of the stick last connected.
+  String? _address;
+
+  /// This connection has fetched every log.
+  bool _gotAll = false;
   StickStatus? status;
   StickConfig? config;
   List<FoundStick> found = [];
@@ -179,6 +185,8 @@ class AppModel extends ChangeNotifier {
     }
     phase = LinkPhase.searching;
     found = [];
+    // After a disconnect, paired sticks wait 70 s before they may reconnect. The user is asking now.
+    if (_rearm?.isActive ?? false) _reconnectAll();
     _say('Searching for stick');
     feedback.play(PhoneSignal.searching);
     _tick = Timer.periodic(const Duration(seconds: 2), (_) {
@@ -246,7 +254,8 @@ class AppModel extends ChangeNotifier {
     _stopSearch();
     final wasPairing = _pairing;
     _pairing = false;
-    _expectDrop = _skiing = false;
+    _expectDrop = _skiing = _gotAll = false;
+    _address = address;
     phase = LinkPhase.connecting;
     found = [];
     notifyListeners();
@@ -316,7 +325,7 @@ class AppModel extends ChangeNotifier {
 
   Future<void> disconnect() async {
     _expectDrop = true;
-    await client.finish().catchError((_) {});
+    await client.finish(complete: _gotAll).catchError((_) {});
     await transport.disconnect().catchError((_) {});
     _reconnectLater();
     if (phase != LinkPhase.off) _onDropped();
@@ -333,9 +342,7 @@ class AppModel extends ChangeNotifier {
   Future<void> setName(String name) => _do('Saved to stick', () async {
         await client.setName(name);
         info = await client.info();
-        for (final a in _paired.keys.toList()) {
-          if (_paired[a] == info!.stickId || _paired.length == 1) _paired[a] = info!.label;
-        }
+        _paired[_address!] = info!.label;
         _justPaired = false;
         await store.saveIndex();
       });
@@ -345,13 +352,27 @@ class AppModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> forgetPhone(int slot) => _do('Phone removed', () async {
+  Future<void> forgetPhone(int slot) async {
+    if (slot != info?.ownSlot) {
+      return _do('Phone removed', () async {
         await client.forgetPhone(slot);
         info = await client.info();
       });
+    }
+    // The stick now drops this phone. Forget the stick too, or iOS would keep
+    // reconnecting to a stick that refuses it.
+    try {
+      await client.forgetPhone(slot);
+    } on ProtocolError catch (e) {
+      return _refused(e.ack);
+    } catch (_) {
+      return _refused(null);
+    }
+    await forgetStick(_address!);
+  }
 
   Future<void> forgetStick(String address) async {
-    _expectDrop = true;
+    if (address == _address) _expectDrop = true;
     await transport.forget(address).catchError((_) {});
     _paired.remove(address);
     await store.saveIndex();
@@ -428,6 +449,7 @@ class AppModel extends ChangeNotifier {
     final role = info!.myRole;
     if (role == PhoneRole.unset) return _say('Choose whose phone this is first');
     syncPercent = 0;
+    _gotAll = false;
     _say('Syncing');
     var milestone = 25;
     try {
@@ -441,6 +463,7 @@ class AppModel extends ChangeNotifier {
         }
         notifyListeners();
       });
+      _gotAll = true;
       store.settings['lastSync'] = DateTime.now().toIso8601String();
       await store.saveIndex();
       await refreshDays();
@@ -461,7 +484,7 @@ class AppModel extends ChangeNotifier {
     }
     if (!onScreen && isConnected) {
       _expectDrop = true;
-      await client.finish().catchError((_) {});
+      await client.finish(complete: _gotAll).catchError((_) {});
     }
   }
 

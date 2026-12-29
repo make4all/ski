@@ -91,10 +91,10 @@ class DiagnosticsScreen extends StatelessWidget {
           const SectionTitle('Phones paired with this stick'),
           for (final (slot, r) in i.phones.indexed)
             BigButton(
-                label: 'Remove ${_phone(r)}',
+                label: slot == i.ownSlot ? 'Remove this phone' : 'Remove ${_phone(r)}',
                 danger: true,
                 onPressed: () async {
-                  if (await confirm(context, 'Remove ${_phone(r)}?', 'It must be paired again to connect.', 'Remove',
+                  if (await confirm(context, slot == i.ownSlot ? 'Remove this phone?' : 'Remove ${_phone(r)}?', 'It must be paired again to connect.', 'Remove',
                       danger: true)) {
                     await m.forgetPhone(slot);
                   }

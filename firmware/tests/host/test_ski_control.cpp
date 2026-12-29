@@ -1709,6 +1709,24 @@ static void test_phone_lock_rules() {
   CHECK(phone::checkConfigWrite(now, next, true) == phone::kLocked);
 }
 
+static void test_phone_finished() {
+  phone::FinishedPhones f;
+  f.finish(0, true);
+  f.finish(1, false);
+  CHECK(f.done == 3 && f.incomplete == 2);
+  CHECK(f.isDone(1) && f.isIncomplete(1) && !f.isIncomplete(0));
+  f.remove(0);  // the phone in slot 1 moves to slot 0
+  CHECK(f.done == 1 && f.isIncomplete(0));
+  f.finish(0, true);  // a later complete sync clears it
+  CHECK(f.isDone(0) && !f.isIncomplete(0));
+  f.finish(1, false);
+  f.back(1);
+  CHECK(!f.isDone(1) && !f.isIncomplete(1) && f.isDone(0));
+  f.finish(1, false);
+  f.remove(1);
+  CHECK(f.done == 1 && f.incomplete == 0);
+}
+
 static void test_phone_log_files() {
   char name[phone::kLogNameBytes];
   uint16_t id = 0;
@@ -1870,6 +1888,7 @@ int main() {
   RUN_TEST(test_dec26_defaults_and_apply_modes);
   RUN_TEST(test_phone_layouts);
   RUN_TEST(test_phone_lock_rules);
+  RUN_TEST(test_phone_finished);
   RUN_TEST(test_phone_log_files);
   RUN_TEST(test_phone_button);
   RUN_TEST(test_telemetry_phone_log_settings);

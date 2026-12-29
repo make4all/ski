@@ -157,7 +157,12 @@ class StickClient {
           .done()))
       .code;
 
-  Future<void> finish() => ask(CmdWriter(Cmd.done).done());
+  /// Not [complete] means this phone still lacks logs, so the stick keeps them.
+  Future<void> finish({required bool complete}) {
+    final w = CmdWriter(Cmd.done);
+    if (!complete) w.u8(1);
+    return ask(w.done());
+  }
 
   Future<void> dispose() async {
     await _notes.cancel();

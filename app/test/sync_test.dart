@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -274,5 +275,102 @@ void main() {
     expect(d.data, whole);
     expect(d.timeKnown, isTrue);
     expect(d.decode().events.every((e) => e['wall_time'] != ''), isTrue);
+  });
+
+  test('a stick whose chip was erased never overwrites or hides older logs', () async {
+    final old1 = practiceLog(session: 1, records: 50, start: DateTime(2026, 12, 20, 10));
+    final old2 = practiceLog(session: 2, records: 60, start: DateTime(2026, 12, 21, 10));
+    // Same file numbers, same sizes and same session numbers, a week later.
+    final new1 = practiceLog(session: 1, records: 50, start: DateTime(2026, 12, 27, 10));
+    final new2 = practiceLog(session: 2, records: 60, start: DateTime(2026, 12, 28, 10));
+    await make(files: {1: old1, 2: old2}, role: PhoneRole.guide);
+    stick.pressSideButton();
+    await until(() => app.isConnected);
+    await app.sync();
+
+    stick.files.addAll({1: new1, 2: new2});
+    stick.guideHas.clear();
+    await app.sync();
+    expect(app.statusLine, 'Sync done, 110 records');
+    final again = LogStore(dir);
+    await again.load();
+    final days = await again.days();
+    expect({for (final d in days) d.day: d.data},
+        {'2026-12-20': old1, '2026-12-21': old2, '2026-12-27': new1, '2026-12-28': new2});
+
+    await app.sync();
+    expect(app.statusLine, 'Sync done, nothing new');
+    await app.deleteDay(app.days.firstWhere((d) => d.day == '2026-12-27'));
+    expect(app.days.map((d) => d.day), ['2026-12-28', '2026-12-21', '2026-12-20']);
+  });
+
+  test('an index from an earlier app version still finds its files', () async {
+    final log = practiceLog(session: 1, records: 50, start: DateTime(2026, 12, 20, 10));
+    await make(files: {1: log}, role: PhoneRole.guide);
+    stick.pressSideButton();
+    await until(() => app.isConnected);
+    await app.sync();
+    final index = File('${dir.path}/index.json');
+    final j = jsonDecode(await index.readAsString()) as Map<String, dynamic>;
+    for (final f in j['files'] as List) {
+      (f as Map).remove('name');
+      f.remove('era');
+    }
+    await index.writeAsString(jsonEncode(j));
+    final again = LogStore(dir);
+    await again.load();
+    expect((await again.days()).single.data, log);
+  });
+
+  test('connecting again right after a disconnect looks for paired sticks', () async {
+    await make();
+    stick.pressSideButton();
+    await until(() => app.isConnected);
+    await app.disconnect();
+    stick.armed.clear();
+    await app.search();
+    expect(stick.armed, [PracticeTransport.address]);
+    stick.pressSideButton();
+    await until(() => app.isConnected);
+  });
+
+  test('a failed sync tells the stick this phone still lacks logs', () async {
+    await make(role: PhoneRole.guide);
+    app.onScreen = false;
+    stick.corruptDownloads = 2;
+    stick.pressSideButton();
+    await until(() => buzz.locked.isNotEmpty && app.phase == LinkPhase.off);
+    expect(buzz.locked, [PhoneSignal.problem]);
+    expect(stick.doneFlags, [1]);
+    stick.pressSideButton();
+    await until(() => buzz.locked.length == 2 && app.phase == LinkPhase.off);
+    expect(buzz.locked.last, PhoneSignal.done);
+    expect(stick.doneFlags, [1, 0]);
+  });
+
+  test('renaming one of two sticks updates that one', () async {
+    await make();
+    store.settings['paired'] = <String, dynamic>{'other': 'Spare', PracticeTransport.address: 'Primary'};
+    stick.pressSideButton();
+    await until(() => app.isConnected);
+    await app.setName('Red');
+    expect(app.pairedSticks, {'other': 'Spare', PracticeTransport.address: 'Red'});
+  });
+
+  test('removing this phone also forgets the stick', () async {
+    await make();
+    stick
+      ..phones = [PhoneRole.skier, PhoneRole.skier]
+      ..mySlot = 1;
+    stick.pressSideButton();
+    await until(() => app.isConnected);
+    await app.forgetPhone(0);
+    expect(app.statusLine, 'Phone removed');
+    expect(app.pairedSticks, hasLength(1));
+    await app.forgetPhone(1);
+    expect(app.pairedSticks, isEmpty);
+    expect(stick.forgotten, [PracticeTransport.address]);
+    expect(app.phase, LinkPhase.off);
+    expect(buzz.open, isNot(contains(PhoneSignal.problem)));
   });
 }

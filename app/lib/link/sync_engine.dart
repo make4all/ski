@@ -39,14 +39,10 @@ class SyncEngine {
     try {
       final needed = <StickFile>[];
       for (final f in await client.listFiles()) {
-        final have = store.find(stickId, f.id, f.size);
-        if (have == null) {
-          needed.add(f);
-        } else if (!f.hasFor(role)) {
-          // Saved earlier, but the stick did not hear about it.
-          await client.confirmSaved(f.id, have.size, have.crc);
-        }
+        final saved = store.find(stickId, f.id, f.size);
+        if (saved.isEmpty || !f.hasFor(role) && !await _confirm(saved)) needed.add(f);
       }
+      needed.sort((a, b) => a.id.compareTo(b.id)); // LogStore.saveComplete relies on this
       total = needed.fold(0, (s, f) => s + f.size);
       onPercent(0);
       var records = 0;
@@ -69,6 +65,15 @@ class SyncEngine {
     } catch (e) {
       throw SyncFailed(pct(), '$e');
     }
+  }
+
+  /// Tells the stick about a file saved earlier. False if the stick's file is
+  /// a different one: it reused the number after its chip was erased.
+  Future<bool> _confirm(List<SavedFile> saved) async {
+    for (final s in saved) {
+      if (await client.confirmSaved(s.fileId, s.size, s.crc) != Ack.crcMismatch) return true;
+    }
+    return false;
   }
 
   Future<(Uint8List, int)> _download(String stick, StickFile f, void Function(int) onBytes) async {

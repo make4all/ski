@@ -72,14 +72,14 @@ Phone writes `[code, arguments…]`. The stick answers `[code | 0x80, result, pa
 | `0x09` | `SET_ROLE` | u8: 1 skier, 2 guide | |
 | `0x0A` | `GET_INFO` | | See below |
 | `0x0B` | `FORGET_PHONE` | u8 slot | |
-| `0x0C` | `DONE` | | See below |
+| `0x0C` | `DONE` | optional u8: 1 = without every file | See below |
 | `0x20` | Answer to a `CONFIG` write; never sent by the phone | | |
 
 `0x08`–`0x0C` are additions to the table in the plan. They cover the stick name, phone role, paired phone list and "turn Bluetooth off now", which the plan describes without giving them a command.
 
 **Results:** 0 ok, 1 not stopped, 2 locked, 3 bad request, 4 not found, 5 queued, 6 CRC mismatch, 7 not allowed, 8 failed.
 
-**`GET_INFO` payload:** 2 bytes of ID (`A3 F2`), u8 this phone's role, u8 number of paired phones, one role byte for each, u8 name length, name.
+**`GET_INFO` payload:** 2 bytes of ID (`A3 F2`), u8 this phone's role, u8 number of paired phones, one role byte for each, u8 name length, name, u8 this phone's slot (`0xFF` if none). Firmware from before 2026-12-28 evening leaves out the slot.
 
 **`LIST_FILES` payload:** u8 total files, u8 index of the first entry, then 7 bytes for each: u16 file, u32 size, u8 bits (0 skier's phone has it, 1 guide's phone has it). Send several answers if they do not fit in one. First close the active log file if it is not empty.
 
@@ -87,7 +87,9 @@ Phone writes `[code, arguments…]`. The stick answers `[code | 0x80, result, pa
 
 "Downloading it" includes a guide's phone that still may: files the guide's phone lacks are kept until that phone has finished, or until the 60 s window closes if it never connects.
 
-**`DONE`:** Bluetooth turns off when every paired phone has sent it. Until then, or until the 60 s window closes, the stick keeps a finished phone connected; otherwise iOS would reconnect it at once and it would sync again. An app that disconnects by itself must wait 70 s before it asks iOS to reconnect. A phone that does nothing for 10 minutes counts as finished.
+**`CRC mismatch` for a file the phone saved earlier** means the stick reused the file number after its whole chip was erased. The app downloads the file again and keeps both copies.
+
+**`DONE`:** A phone whose sync failed, or that never synced, adds the byte `1`. It counts as finished, but files the guide's phone lacks are then kept until Bluetooth goes off, so it can fetch them next time. Bluetooth turns off when every paired phone has sent it. Until then, or until the 60 s window closes, the stick keeps a finished phone connected; otherwise iOS would reconnect it at once and it would sync again. An app that disconnects by itself must wait 70 s before it asks iOS to reconnect. A phone that does nothing for 10 minutes counts as finished.
 
 **`START_DEMO`, `SIMULATE_LINK_LOSS`:** answer, disconnect the phones, restore ESP-NOW, then run.
 

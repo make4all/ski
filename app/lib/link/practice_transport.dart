@@ -36,6 +36,14 @@ class PracticeTransport implements StickTransport {
   final offsetsAsked = <int>[];
   final commands = <int>[];
 
+  /// The byte after each DONE: 1 = without every log.
+  final doneFlags = <int>[];
+  final armed = <String>[], forgotten = <String>[];
+
+  /// Roles of all paired phones, when there are more than this one.
+  List<PhoneRole>? phones;
+  int mySlot = 0;
+
   bool isConnected = false;
   bool _abort = false;
   static const address = 'practice';
@@ -86,9 +94,12 @@ class PracticeTransport implements StickTransport {
   }
 
   @override
-  Future<void> reconnectWhenSeen(String address) async {}
+  Future<void> reconnectWhenSeen(String address) async => armed.add(address);
   @override
-  Future<void> forget(String address) async {}
+  Future<void> forget(String address) async {
+    forgotten.add(address);
+    drop();
+  }
 
   /// The guide pressed the side button, so a paired phone reconnects.
   void pressSideButton() {
@@ -162,7 +173,7 @@ class PracticeTransport implements StickTransport {
     commands.add(data[0]);
     switch (data[0]) {
       case Cmd.getInfo:
-        _ack(data[0], Ack.ok, StickInfo(stickId: stickId, name: name, myRole: role, phones: [role]).toBytes());
+        _ack(data[0], Ack.ok, StickInfo(stickId: stickId, name: name, myRole: role, phones: phones ?? [role], mySlot: mySlot).toBytes());
       case Cmd.setRole:
         role = PhoneRole.from(data[1]);
         _ack(data[0], Ack.ok);
@@ -210,6 +221,7 @@ class PracticeTransport implements StickTransport {
         _ack(data[0], a);
         if (a == Ack.ok) scheduleMicrotask(drop);
       case Cmd.done:
+        doneFlags.add(data.length > 1 ? data[1] : 0);
         _ack(data[0], Ack.ok);
         scheduleMicrotask(drop);
       default:

@@ -103,7 +103,7 @@ State state = State::kOff;
 After after = After::kNothing;
 std::vector<Session*> sessions;
 Dump dump;
-uint8_t doneMask = 0;  // phones that finished since Bluetooth came on
+phone::FinishedPhones finished;
 bool closedForPhone = false;
 bool statusDirty = false;
 bool stopSoon = false;
@@ -418,12 +418,15 @@ void cancelFileWork(Session& s) {
 
 // True while a guide's phone may still ask for files it does not have: until it finishes or, if it has
 // not connected, until the search window closes. Otherwise the skier's quicker phone would leave the
-// guide's with nothing, or with a failed download.
+// guide's with nothing, or with a failed download. A guide's phone that finished without every file
+// keeps them until Bluetooth goes off, so it can fetch them next time.
 bool guidePhoneExpected(uint32_t now) {
   if (state != State::kOn) return false;
   const bool windowOpen = static_cast<int32_t>(windowEndMs - now) > 0;
   for (uint8_t i = 0; i < phoneCount; ++i) {
-    if (phones[i].role != phone::kRoleGuide || (doneMask & (1U << i))) continue;
+    if (phones[i].role != phone::kRoleGuide) continue;
+    if (finished.isIncomplete(i)) return true;
+    if (finished.isDone(i)) continue;
     if (windowOpen) return true;
     for (const Session* s : sessions) {
       if (s->signedIn && s->listed && !s->done && phoneOf(*s) == i) return true;
@@ -658,7 +661,9 @@ void sendInfo(Session& s) {
   for (uint8_t i = 0; i < phoneCount; ++i) p[n++] = phones[i].role;
   p[n++] = static_cast<uint8_t>(stickName.size());
   memcpy(p + n, stickName.data(), stickName.size());
-  answer(s, phone::kCmdGetInfo, phone::kOk, p, n + stickName.size());
+  n += stickName.size();
+  p[n++] = phoneOf(s);  // so a phone knows which of the paired phones it is
+  answer(s, phone::kCmdGetInfo, phone::kOk, p, n);
 }
 
 void forgetPhone(uint8_t slot) {
@@ -680,7 +685,7 @@ void forgetPhone(uint8_t slot) {
     portEXIT_CRITICAL(&lock);
     if (gone) drop.push_back(h);
   }
-  doneMask = static_cast<uint8_t>((doneMask & ((1U << slot) - 1U)) | ((doneMask >> (slot + 1)) << slot));
+  finished.remove(slot);
   savePhones();
   if (NimBLEDevice::isInitialized()) {
     NimBLEDevice::deleteBond(addr);
@@ -785,7 +790,7 @@ void onCommand(Session& s, const Event& e, uint32_t now) {
       cancelFileWork(s);
       s.done = true;
       const uint8_t who = phoneOf(s);
-      if (who != kNoPhone) doneMask |= static_cast<uint8_t>(1U << who);
+      if (who != kNoPhone) finished.finish(who, !(n >= 1 && a[0] == phone::kDoneIncomplete));
       deleteSaved(now);
       return;
     }
@@ -1007,7 +1012,7 @@ void onEvent(const Event& e, uint32_t now) {
       s->lastUseMs = now;
       s->statusMs = now;
       const uint8_t who = phoneOf(*s);
-      if (who != kNoPhone) doneMask &= static_cast<uint8_t>(~(1U << who));
+      if (who != kNoPhone) finished.back(who);
       if (isNew) {
         setPairing(false);
         savePhones();
@@ -1105,10 +1110,10 @@ void serve(uint32_t now) {
 
   const uint8_t all = static_cast<uint8_t>((1U << phoneCount) - 1U);
   if (!stopSoon && working == 0) {
-    if (doneMask != 0 && doneMask == all && !pairing) {
+    if (finished.done != 0 && finished.done == all && !pairing) {
       endSoon(now, kPhoneOffDone);
     } else if (!windowOpen && (sessions.empty() || signedIn > 0)) {
-      endSoon(now, doneMask != 0 ? kPhoneOffDone : kPhoneOffTimeout);
+      endSoon(now, finished.done != 0 ? kPhoneOffDone : kPhoneOffTimeout);
     }
   }
   if (stopSoon && now - stopSoonMs >= kAnswerMs) requestStop(stopWhy);
@@ -1123,7 +1128,7 @@ void poll(uint32_t now) {
       if (!engine.isSleeping()) return requestStop(kPhoneOffSkiing);
       if (!radio.isSuspended()) return;  // still telling the skier unit to sleep
       stopSoon = false;
-      doneMask = 0;
+      finished = {};
       closedForPhone = false;
       statusDirty = false;
       if (!turnOn(now)) return failedToStart(now);
@@ -1216,9 +1221,10 @@ void render(uint32_t now) {
                                                             : "New phone";
     char what[20] = "waiting";
     uint16_t color = canvas.color565(140, 140, 140);
-    if (doneMask & (1U << i)) {
-      strlcpy(what, "done", sizeof(what));
-      color = TFT_GREEN;
+    if (finished.isDone(i)) {
+      const bool part = finished.isIncomplete(i);
+      strlcpy(what, part ? "not all saved" : "done", sizeof(what));
+      color = part ? TFT_YELLOW : TFT_GREEN;
     }
     for (const Session* s : sessions) {
       if (!s->signedIn || phoneOf(*s) != i || s->done) continue;

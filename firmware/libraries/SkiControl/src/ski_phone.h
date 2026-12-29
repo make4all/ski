@@ -283,6 +283,39 @@ inline int pickFileToDelete(const LogFile* files, size_t n, uint32_t keep_unsave
   return guide >= 0 ? guide : plain;
 }
 
+// --- Which phones have finished ---
+// DONE, with an optional byte: 1 = finished, but without every log.
+constexpr uint8_t kDoneIncomplete = 1;
+
+// One bit per phone slot, since Bluetooth came on.
+struct FinishedPhones {
+  uint8_t done = 0;
+  uint8_t incomplete = 0;  // of those, the ones that still lack files
+
+  static uint8_t slotBit(uint8_t slot) { return static_cast<uint8_t>(1U << slot); }
+  bool isDone(uint8_t slot) const { return done & slotBit(slot); }
+  bool isIncomplete(uint8_t slot) const { return incomplete & slotBit(slot); }
+  void finish(uint8_t slot, bool complete) {
+    back(slot);
+    done |= slotBit(slot);
+    if (!complete) incomplete |= slotBit(slot);
+  }
+  void back(uint8_t slot) {
+    done &= static_cast<uint8_t>(~slotBit(slot));
+    incomplete &= static_cast<uint8_t>(~slotBit(slot));
+  }
+  // The phone in this slot was unpaired, and later ones move down.
+  void remove(uint8_t slot) {
+    done = without(done, slot);
+    incomplete = without(incomplete, slot);
+  }
+
+ private:
+  static uint8_t without(uint8_t mask, uint8_t slot) {
+    return static_cast<uint8_t>((mask & (slotBit(slot) - 1U)) | ((mask >> (slot + 1)) << slot));
+  }
+};
+
 // --- Side button ---
 enum class ButtonEvent : uint8_t {
   kNone,

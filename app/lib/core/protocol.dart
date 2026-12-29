@@ -253,7 +253,7 @@ bool _listEquals(List<int> a, List<int> b) {
 
 /// Answer to `GET_INFO`.
 class StickInfo {
-  const StickInfo({required this.stickId, this.name = '', this.myRole = PhoneRole.unset, this.phones = const []});
+  const StickInfo({required this.stickId, this.name = '', this.myRole = PhoneRole.unset, this.phones = const [], this.mySlot});
 
   /// Last 4 characters of the stick's Bluetooth address, such as `A3F2`.
   final String stickId;
@@ -262,6 +262,16 @@ class StickInfo {
 
   /// Role of every phone paired with the stick, by slot.
   final List<PhoneRole> phones;
+
+  /// This phone's place in [phones], if the stick said.
+  final int? mySlot;
+
+  /// Older firmware does not send the slot; then the role settles it, if only one phone has it.
+  int? get ownSlot {
+    if (mySlot != null) return mySlot;
+    final same = [for (final (i, r) in phones.indexed) if (r == myRole) i];
+    return same.length == 1 ? same.single : null;
+  }
 
   String get label => name.isEmpty ? stickId : name;
 
@@ -272,12 +282,14 @@ class StickInfo {
       throw const ProtocolError('GET_INFO answer is cut off');
     }
     final hex = ((b[0] << 8) | b[1]).toRadixString(16).toUpperCase().padLeft(4, '0');
-    final at = 5 + count;
+    final at = 5 + count, end = at + b[4 + count];
+    final slot = b.length > end ? b[end] : 0xFF;
     return StickInfo(
       stickId: hex,
       myRole: PhoneRole.from(b[2]),
       phones: [for (var i = 0; i < count; i++) PhoneRole.from(b[4 + i])],
-      name: utf8.decode(b.sublist(at, at + b[4 + count]), allowMalformed: true),
+      name: utf8.decode(b.sublist(at, end), allowMalformed: true),
+      mySlot: slot < count ? slot : null,
     );
   }
 
@@ -285,7 +297,7 @@ class StickInfo {
     final id = int.parse(stickId, radix: 16);
     final n = utf8.encode(name);
     return Uint8List.fromList(
-        [id >> 8, id & 0xFF, myRole.index, phones.length, ...phones.map((p) => p.index), n.length, ...n]);
+        [id >> 8, id & 0xFF, myRole.index, phones.length, ...phones.map((p) => p.index), n.length, ...n, ?mySlot]);
   }
 }
 

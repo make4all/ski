@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -9,21 +10,43 @@ import '../core/summary.dart';
 
 /// One downloaded stick file.
 class SavedFile {
-  SavedFile(this.stickId, this.fileId, this.size, this.crc, this.savedAt);
+  SavedFile(this.stickId, this.fileId, this.size, this.crc, this.savedAt, {String? name, this.era = 0})
+      : name = name ?? _plainName(fileId);
   final String stickId;
   final int fileId, size, crc;
   final DateTime savedAt;
 
+  /// File name on the phone.
+  final String name;
+
+  /// Goes up when a stick starts its file and session numbers again, after its
+  /// whole chip was erased. Equal numbers in different eras are unrelated.
+  final int era;
+
+  static String _plainName(int id) => '${id.toString().padLeft(5, '0')}.bin';
+
   Map<String, Object> toJson() =>
-      {'stick': stickId, 'file': fileId, 'size': size, 'crc': crc, 'saved': savedAt.toIso8601String()};
+      {
+        'stick': stickId,
+        'file': fileId,
+        'size': size,
+        'crc': crc,
+        'saved': savedAt.toIso8601String(),
+        'name': name,
+        'era': era,
+      };
   static SavedFile fromJson(Map<String, dynamic> j) => SavedFile(j['stick'] as String, j['file'] as int,
-      j['size'] as int, j['crc'] as int, DateTime.parse(j['saved'] as String));
+      j['size'] as int, j['crc'] as int, DateTime.parse(j['saved'] as String),
+      name: j['name'] as String?, era: j['era'] as int? ?? 0);
 }
 
 /// Logs from one stick on one local day.
 class LogDay {
-  LogDay(this.stickId, this.day, this.data, this.anchors, {required this.timeKnown, required this.exported});
+  LogDay(this.stickId, this.day, this.data, this.anchors, {required this.timeKnown, required this.exported, this.era = 0});
   final String stickId;
+
+  /// See [SavedFile.era].
+  final int era;
 
   /// `2026-12-28`
   final String day;
@@ -34,7 +57,8 @@ class LogDay {
   final bool timeKnown;
   final bool exported;
 
-  String get key => '$stickId $day';
+  String get key => _key(stickId, era, day);
+  static String _key(String stick, int era, String day) => era == 0 ? '$stick $day' : '$stick $day #$era';
   int get recordCount => data.length ~/ recordSize;
   DecodedLog decode() => decodeLog(data, anchors: anchors);
 }
@@ -49,7 +73,7 @@ class LogStore {
   Map<String, dynamic> settings = {};
 
   File get _index => File('${root.path}/index.json');
-  File _bin(String stick, int id) => File('${root.path}/$stick/${id.toString().padLeft(5, '0')}.bin');
+  File _bin(SavedFile f) => File('${root.path}/${f.stickId}/${f.name}');
   File _part(String stick, int id, int size) => File('${root.path}/$stick/$id-$size.part');
 
   Future<void> load() async {
@@ -86,12 +110,10 @@ class LogStore {
     await tmp.rename(target.path);
   }
 
-  SavedFile? find(String stick, int id, int size) {
-    for (final f in files) {
-      if (f.stickId == stick && f.fileId == id && f.size == size) return f;
-    }
-    return null;
-  }
+  /// Saved files with this number and size, newest first. There is more than
+  /// one only if the stick reused the number.
+  List<SavedFile> find(String stick, int id, int size) =>
+      [for (final f in files.reversed) if (f.stickId == stick && f.fileId == id && f.size == size) f];
 
   /// Bytes already downloaded of an interrupted file, cut to whole records.
   Future<Uint8List> partial(String stick, int id, int size) async {
@@ -111,24 +133,41 @@ class LogStore {
   }
 
   Future<SavedFile> saveComplete(String stick, int id, Uint8List bytes, int crc) async {
-    await _replace(_bin(stick, id), bytes);
-    // A stick whose memory was erased can reuse a file number.
-    files.removeWhere((f) => f.stickId == stick && f.fileId == id);
-    final s = SavedFile(stick, id, bytes.length, crc, DateTime.now());
+    final s = await _place(stick, id, bytes.length, crc);
+    await _replace(_bin(s), bytes);
+    files.removeWhere((f) => f.stickId == stick && f.name == s.name);
     files.add(s);
     await saveIndex();
     await dropPartial(stick, id, bytes.length);
     return s;
   }
 
+  /// Chooses a name that never overwrites a different log.
+  Future<SavedFile> _place(String stick, int id, int size, int crc) async {
+    final now = DateTime.now();
+    final mine = files.where((f) => f.stickId == stick).toList();
+    for (final f in mine) {
+      if (f.fileId == id && f.size == size && f.crc == crc) {
+        return SavedFile(stick, id, size, crc, now, name: f.name, era: f.era);
+      }
+    }
+    var era = mine.fold(0, (e, f) => max(e, f.era));
+    // Files arrive in number order, so a number that is not higher means the stick started again.
+    if (mine.any((f) => f.era == era && f.fileId >= id)) era++;
+    final plain = SavedFile(stick, id, size, crc, now, era: era);
+    if (!mine.any((f) => f.name == plain.name) && !await _bin(plain).exists()) return plain;
+    final tag = crc.toRadixString(16).padLeft(8, '0');
+    return SavedFile(stick, id, size, crc, now, name: plain.name.replaceFirst('.bin', '-$tag.bin'), era: era);
+  }
+
   /// Groups stored records by stick and by the day each session began.
   Future<List<LogDay>> days() async {
     final out = <LogDay>[];
-    for (final stick in {for (final f in files) f.stickId}) {
-      final parts = await _split(stick);
+    for (final (stick, era) in {for (final f in files) (f.stickId, f.era)}) {
+      final parts = await _split(stick, era);
       for (final e in parts.days.entries) {
         out.add(LogDay(stick, e.key.$1, e.value.toBytes(), parts.anchors,
-            timeKnown: e.key.$2, exported: _exported.contains('$stick ${e.key.$1}')));
+            timeKnown: e.key.$2, exported: _exported.contains(LogDay._key(stick, era, e.key.$1)), era: era));
       }
     }
     out.sort((a, b) => b.day.compareTo(a.day));
@@ -136,13 +175,13 @@ class LogStore {
   }
 
   Future<({Map<(String, bool), BytesBuilder> days, TimeAnchors anchors, Map<int, (String, bool)> sessionDay})>
-      _split(String stick) async {
-    final mine = files.where((f) => f.stickId == stick).toList()
+      _split(String stick, int era) async {
+    final mine = files.where((f) => f.stickId == stick && f.era == era).toList()
       ..sort((a, b) => a.fileId.compareTo(b.fileId));
     final anchors = TimeAnchors();
     final loaded = <(SavedFile, List<(int?, Uint8List)>)>[];
     for (final f in mine) {
-      final bin = _bin(stick, f.fileId);
+      final bin = _bin(f);
       if (!await bin.exists()) continue;
       final pieces = splitRecords(await bin.readAsBytes());
       for (final (sid, b) in pieces) {
@@ -174,10 +213,10 @@ class LogStore {
   /// Removes one day's records from the phone. File numbers are remembered so
   /// a later sync does not bring them back.
   Future<void> deleteDay(LogDay d) async {
-    final split = await _split(d.stickId);
+    final split = await _split(d.stickId, d.era);
     final target = (d.day, d.timeKnown);
-    for (final f in files.where((f) => f.stickId == d.stickId)) {
-      final bin = _bin(f.stickId, f.fileId);
+    for (final f in files.where((f) => f.stickId == d.stickId && f.era == d.era)) {
+      final bin = _bin(f);
       if (!await bin.exists()) continue;
       final keep = BytesBuilder(copy: false);
       int? last;
