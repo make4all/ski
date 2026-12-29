@@ -87,6 +87,7 @@ From Dec 26 StickS3 measurements:
 - **Awake with ESP-NOW active:** ~`1.5 %/min` (~65 min continuous awake; ~180 mA total draw with Wi-Fi + 5 V Grove boost + JoyStick Hat).
 - **Wi-Fi stopped, CPU awake (no Light Sleep):** ~`0.22 %/min` (~7.5 hrs; ~25–30 mA).
 - **ESP32-S3 Light Sleep (`esp_wifi_stop()` + 50 ms hops on chairlifts):** ~`0.12 %/min` (~13–14 hrs; ~12–15 mA — **12× lower** than awake).
+  - **Probably too optimistic.** The two long unplugged sleeps on record were ~`0.6 %/min` (ski unit, Dec 25, 156 min) and ~`0.7 %/min` (spare, Dec 28, 60 min, old firmware). The cause is not measured. The guide is always on a power bank when skiing, so this is low priority.
 
 Because a typical ski day is **~60–75% idle/chairlift time**, **whether BLE prevents Light Sleep on chairlifts** matters far more than BLE power during active runs.
 

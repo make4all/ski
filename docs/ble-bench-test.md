@@ -62,4 +62,4 @@ If the stick ever prints `restarting`, write down what you were doing. It restar
 
 | # | Do this | Expect | Result |
 |---|---|---|---|
-| D1 | Asleep on battery for 1 hour after one sync | Same drain as before the update (about 0.12 %/min) | |
+| D1 | Asleep on battery for 1 hour after one sync | Same drain as before the update (about 0.6–0.7 %/min on two earlier long sleeps) | |
