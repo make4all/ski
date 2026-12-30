@@ -4,15 +4,15 @@
 
 This guide covers printing, assembling, and waterproofing the **`v22` Final Caliper-Verified PETG M5StickS3 Guide Controller Case** ([`guide-case/stl/`](guide-case/stl/)), plus assembling the skier-worn **`v14` VibraForge Control Unit Case (+ `v16` drop-in shims) & `v15`–`v17` Pro Helical Garmin Twist Motor Armor Pods** ([`vibraforge-cases/stl/`](vibraforge-cases/stl/)).
 
-- **Firmware & flashing:** [`firmware/README.md`](firmware/README.md) (merged C++ ESP-NOW 100 m firmware)
-- **Skier shirt harness & 10-minute transfer:** [`docs/shirt-mounting-guide.md`](docs/shirt-mounting-guide.md)
+- **Firmware & flashing:** [`../firmware/README.md`](../firmware/README.md) (merged C++ ESP-NOW 100 m firmware)
+- **Skier shirt harness & 10-minute transfer:** [`../docs/shirt-mounting-guide.md`](../docs/shirt-mounting-guide.md)
 - **Pocket Cheat Sheets (print 2-sided landscape):**
-  - **Stick-Click Stop (Default — Setup Step 2 = `STICK CLK`):** [`docs/cheatsheet/ski_cheatsheet_stick_click_stop.pdf`](docs/cheatsheet/ski_cheatsheet_stick_click_stop.pdf)
-  - **Front-M5 Stop (Setup Step 2 = `FRONT M5`):** [`docs/cheatsheet/ski_cheatsheet_front_m5_stop.pdf`](docs/cheatsheet/ski_cheatsheet_front_m5_stop.pdf)
+  - **Stick-Click Stop (Default — Setup Step 2 = `STICK CLK`):** [`../docs/cheatsheet/ski_cheatsheet_stick_click_stop.pdf`](../docs/cheatsheet/ski_cheatsheet_stick_click_stop.pdf)
+  - **Front-M5 Stop (Setup Step 2 = `FRONT M5`):** [`../docs/cheatsheet/ski_cheatsheet_front_m5_stop.pdf`](../docs/cheatsheet/ski_cheatsheet_front_m5_stop.pdf)
 
 ---
 
-## 1. Guide Controller Case (`v17`) — Parts & Slicer Settings
+## 1. Guide Controller Case (`v22`–`v25`) — Parts & Slicer Settings
 
 ### Recommended FDM Slicer Settings (Prusa MK4IS / Bambu — **100% Zero Supports**)
 - **Material:** **PETG** (stays tough in freezing temperatures; avoid brittle PLA)
@@ -40,7 +40,7 @@ This guide covers printing, assembling, and waterproofing the **`v22` Final Cali
 - `1×` **M5StickS3** (plus a charged warm spare in an inside jacket pocket for slope swaps)
 - `1×` **M5StickC Joystick HAT (`U073`)**
 - `1×` **Mini Dual Button Unit (`U025`)** + short **Grove (`HY2.0-4P`)** cable
-- `1×` **`M3 × 30 mm`** 304 stainless socket-head cap screw + `1×` **M3** 304 stainless nylon-insert locknut *(bottom horizontal captive hinge)*
+- `1×` **`M3 × 25 mm`** 304 stainless socket-head cap screw + `1×` **M3** 304 stainless nylon-insert locknut *(offset bottom horizontal captive hinge)*
 - `1×` **PATIKIL 1.5" stainless spring-loaded toggle latch** (toggle body + catch plate)
 - `4×` **`M3 × 10 mm` (or `M3 × 12 mm`)** 304 stainless screws + `4×` **M3** 304 stainless nylon-insert locknuts *(top plateau latch mounting)*
 - `1×` **Adjustable camera / GoPro wrist strap** (`≤ 8.5–9.0 mm` thin cord loop)
@@ -53,12 +53,12 @@ This guide covers printing, assembling, and waterproofing the **`v22` Final Cali
 ## 2. Print Cleanup & Sacrificial Diaphragm Punch-Out (2 minutes)
 
 1. **Peel outer brims:** Remove the `Outer brim` from the base of both shells, `hand_guard.stl`, and the small control parts. Confirm every plunger bore and pocket rim is smooth and burr-free.
-2. **Punch out the 4 top-latch sacrificial bridge diaphragms:** The 4 M3 latch holes on the flat `+Z` top plateau (`Z = 88.0 mm` — 2 on `Front Shell`, 2 on `Back Shell`) have a single-layer **`0.20 mm` sacrificial PETG bridge diaphragm** (`Z = 83.8..84.0 mm`) so the 6-sided hex nut sockets below print cleanly without supports. Push a `2.5 mm` Allen key firmly straight down through each of the 4 top holes (or twist a `3.2–3.5 mm` drill bit by hand) to clear the thin film.
-3. **Dry-check the bottom hinge bore:** Slide the **`M3 × 30 mm`** screw through the bottom horizontal hinge knuckles of `Front Shell` and `Back Shell` individually to verify a smooth slip fit.
+2. **Punch out the 4 top-latch sacrificial bridge diaphragms:** The 4 M3 latch holes on the flat `+Z` top plateau (`Z = 93.5 mm` — 2 on `Front Shell`, 2 on `Back Shell`) have a single-layer **`0.20 mm` sacrificial PETG bridge diaphragm** above the horizontal hex nut slots so the roof prints cleanly without supports. Push a `2.5 mm` Allen key firmly straight down through each of the 4 top holes (or twist a `3.2–3.5 mm` drill bit by hand) to clear the thin film.
+3. **Dry-check the bottom hinge bore:** Slide the **`M3 × 25 mm`** screw through the bottom horizontal hinge knuckles of `Front Shell` and `Back Shell` individually to verify a smooth slip fit.
 
 ---
 
-## 3. Assemble the Guide Case (`v21`)
+## 3. Assemble the Guide Case (`v22`–`v25`)
 
 > **Important:** Snap all 5 self-captive buttons and the Double-D keyhole joystick cap into `Front Shell` and `Back Shell` **before** inserting the electronics stack. Once clicked past their entry bumps, none of the buttons will fall out when you open the case on the slope.
 
@@ -103,7 +103,7 @@ This guide covers printing, assembling, and waterproofing the **`v22` Final Cali
 
 ---
 
-## 4. Waterproofing & Installing the Guide Electronics (`v17` Condom / Balloon Method)
+## 4. Waterproofing & Installing the Guide Electronics (Condom / Balloon Method)
 
 > **CRITICAL — Power OFF Before Plugging/Unplugging the JoyStick HAT:**
 > Always turn the M5StickS3 **completely OFF** (double-click the left-side Power button) before fitting or removing the **JoyStick HAT (`U073`)**. The Hat2-Bus shares ESP32-S3 strap pin `G0` (`SCL`), and hot-plugging can glitch I2C or drop the board into download mode.
@@ -130,23 +130,23 @@ This guide covers printing, assembling, and waterproofing the **`v22` Final Cali
 ## 5. Pre-Slope Tests & On-Mountain Spare StickS3 Swap
 
 ### Before Your First Ski Day (Freezer + Wet-Snow Test)
-1. Place a **dry paper towel** inside a condom/balloon (without electronics), zip-tie the neck, close and latch the `v17` case, and freeze at **`-15°C` (`~5°F`) for 2 hours**.
+1. Place a **dry paper towel** inside a condom/balloon (without electronics), zip-tie the neck, close and latch the case, and freeze at **`-15°C` (`~5°F`) for 2 hours**.
 2. Put on your **bulky ski gloves**, slide your gloved hand inside the `Hand Guard`, unlatch and re-latch the top toggle latch 10–20 times, tug hard on the wrist strap, actuate all controls, and pack wet snow around the joystick bezel and seams.
 3. Unlatch and confirm the paper towel inside the barrier is bone dry and no PETG parts bound up cold.
 
 ### Swapping a Warm Spare M5StickS3 on the Mountain (Tool-Free)
 1. Pop the **top PATIKIL toggle latch** open and swing `Back Shell` down on the bottom hinge (`Hand Guard` stays attached).
 2. Gently pull the wrapped electronics stack straight back (`+Y`) to slip the joystick shaft out of `Joystick Cap`'s internal socket (`Joystick Cap` & `Retaining Clip` stay safely captive in `Front Shell` — zero loose parts to drop in snow!).
-3. Open a fresh condom/balloon (or unroll), **double-click Power OFF** on the depleted StickS3 before unplugging the Joystick HAT + Grove cable, plug them onto your **powered-OFF warm spare StickS3**, single-click Power ON (hands off stick `1 s`), wrap & zip-tie, press the post back into `Joystick Cap`, and clasp the top latch. *(ESP-NOW automatically pairs to a replacement StickS3 within `5 s` of boot if the primary MAC isn't heard — see [`firmware/README.md`](firmware/README.md).)*
+3. Open a fresh condom/balloon (or unroll), **double-click Power OFF** on the depleted StickS3 before unplugging the Joystick HAT + Grove cable, plug them onto your **powered-OFF warm spare StickS3**, single-click Power ON (hands off stick `1 s`), wrap & zip-tie, press the post back into `Joystick Cap`, and clasp the top latch. *(ESP-NOW automatically pairs to a replacement StickS3 within `5 s` of boot if the primary MAC isn't heard — see [`../firmware/README.md`](../firmware/README.md).)*
 
 ---
 
-## 6. Skier-Worn Ruggedized VibraForge Cases (`v14` Control Unit + `v15`/`v16` Garmin Twist Motor Pods)
+## 6. Skier-Worn Ruggedized VibraForge Cases (`v14` Control Unit + `v15`–`v17` Garmin Twist Motor Pods)
 
 > **CRITICAL — Allergy & Skin-Barrier Rule:**
 > Treat **all** plastics, polymers, elastomers, and adhesives (PETG, PLA, TPU, latex, silicone grip strips, KT-tape adhesive, iron-on glue) as potential allergens.
 > - **100% PETG printed enclosures only** (zero TPU/silicone/adhesives), worn on the **OUTSIDE of a snug long-sleeve cloth base-layer shirt** using only plain woven cloth, non-silicone woven Velcro/elastic, and **304 stainless steel** pins or thread.
-> - See [`docs/shirt-mounting-guide.md`](docs/shirt-mounting-guide.md) for the complete left-shoulder pouch, Velcro armbands, chest harness, cable lengths, and 10-minute shirt transfer guide.
+> - See [`../docs/shirt-mounting-guide.md`](../docs/shirt-mounting-guide.md) for the complete left-shoulder pouch, Velcro armbands, chest harness, cable lengths, and 10-minute shirt transfer guide.
 
 ### Skier 3D-Printed Parts ([`vibraforge-cases/stl/`](vibraforge-cases/stl/) — **11 STLs, 100% PETG, `Supports: None`, Zero Screws!**)
 - **Control Unit Case (`v14` shells + `v16` drop-in strain-relief shims):**
@@ -170,11 +170,11 @@ This guide covers printing, assembling, and waterproofing the **`v22` Final Cali
 1. **Check JST-SH cable polarity & clip on u.FL antenna first:**
    - **Never power the XIAO ESP32-S3 without its external 2.4 GHz u.FL antenna clipped on!**
    - Fold every 4-pin JST-SH cable into a U-shape with both plugs pointing the same way and silver crimp windows UP — both ends must read **Black – Red – Blue – Yellow** in identical Pin `1→1` order.
-2. **Plug cables onto bare Control Unit PCB (`v2.0`):**
+2. **Plug cables onto bare Control Unit PCB (`v2.0`, matching `ski_config.h`):**
    - **`CN1` (`•`, left-top, chain 0):** `chest_left` (`addr 0`) → `chest_right` (`addr 1`)
-   - **`CN2` (`••`, left-bottom, chain 1):** `left_arm` elbow (`addr 0`) → `left_arm_2` wrist (`addr 1`)
-   - **`CN3` (`•••`, right-bottom, chain 2):** `right_arm` (`addr 0`)
-   - **`CN4` (`••••`, right-top):** leave empty and seat **`CU Port Plug`** in its wall channel *(note: firmware also mirrors `right_arm` onto `CN4` in 5-motor mode as a spare port)*
+   - **`CN2` (`••`, left-bottom, chain 1):** `right_arm` (`addr 0`)
+   - **`CN3` (`•••`, right-bottom, chain 2):** `left_arm` elbow (`addr 0`, Slower) → `left_arm_2` wrist (`addr 1`, Faster)
+   - **`CN4` (`••••`, right-top, chain 3):** leave empty and seat **`CU Port Plug`** in its wall channel *(spare port; buzzes only during the power-on / `BOOT` self-check sweep)*
    - **`USB1` (`+Y` top-right USB-C power port):** plug in the USB-C power-bank cable *(never plug into the XIAO's left-facing programming USB-C while on battery power)*.
 3. **Seat shims, close & clip the clamshell:**
    - Seat the bare PCB onto `CU Bottom Shell`'s 3 support pads, laying each JST-SH cord and the `+Y` USB-C plug into their lower channels.
@@ -188,7 +188,8 @@ This guide covers printing, assembling, and waterproofing the **`v22` Final Cali
 ![Assembled v16 Pro Helical Garmin Twist Mid & End Motor Pods with Pinch-Grip Base & CU Shims](vibraforge-cases/renders/v16_assembled_angled.png)
 
 1. **Check puck `→` arrow direction (CRITICAL — prevents shorting driver boards):**
-   - Every stock VibraForge round LRA puck has an arrow/triangle on its cap: **Input is `-X` (arrow tail)**, **Output is `+X` (arrow tip)**. Match it to the **`1.0 mm` inset `→` arrow** and **`-X` inset input bar** on each `Pod Garmin Mid/End Cap`!
+   - Every stock VibraForge round LRA puck (`Board_LRA v4`) has an arrow/triangle on its cap: **Input is `-X` (arrow tail)**, **Output is `+X` (arrow tip)**. Match it to the **`1.0 mm` inset `→` arrow** and **`-X` inset input bar** on each `Pod Garmin Mid/End Cap`!
+   - *(If testing big VCA pods, see [`vca-pod/HANDOFF.md`](vca-pod/HANDOFF.md): VCA input is on **`+X`** — opposite side from small pods — and legacy `Board_VCA` PCBs labeled `RX GND +5V VCC` require a **`Pin 1→4` flipped cable** on their Input so `+5V` and `GND` are not shorted.)*
 2. **Seat wired puck & lock `Pod Wire Plug`s:**
    - With the JST-SH cable(s) already plugged into the stock round puck, drop the puck + `7.0 mm` connector housings straight into the inverted `Pod Garmin Mid Cap` (or `End Cap`) through the `8.0 mm` open-bottom plug bays.
    - Slide a **`Pod Wire Plug`** horizontally inward from each ear tip along the **`45°` dovetail rails** until flush — pinning the 4 wires softly against the channel ceiling so tugs cannot stress the JST-SH header (use the outer fingernail notch to slide the plug back out if ever needed).

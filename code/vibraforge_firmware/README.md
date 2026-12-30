@@ -1,4 +1,6 @@
-# VibraForge Control Unit Ski Firmware (Arduino IDE)
+# VibraForge Control Unit Ski Firmware — Legacy BLE Backup (Arduino IDE)
+
+> **Legacy Backup Notice:** The active field firmware is the merged C++ **ESP-NOW** firmware in [`../../firmware/`](../../firmware/README.md) (`make -C firmware flash T=skier`), which maps **`CN1` = chest L→R**, **`CN2` = `right_arm`**, and **`CN3` = `left_arm` elbow → `left_arm_2` wrist**. The older BLE sketches in this folder belong to the legacy MicroPython BLE backup (`code/`, where `CN2` and `CN3` were swapped).
 
 Adapted from [`huangbj16/VibraForge`](https://github.com/huangbj16/VibraForge) (`BLE_peripheral_QTPyS3.ino` and `BLE_peripheral_XIAOESP32S3.ino`) with ski-specific additions:
 1. **Silent sleep (`0xFF 0xFE 0x00`) & immediate wake (`0xFF 0xFD 0x00`):** stops all motors, turns QT Py LED dim blue (XIAO LED off), plays `left_arm` `strong → medium → weak × 1` confirmation (`540 ms`), and suppresses disconnect alarms during chairlift/lodge breaks. Waking (via `0xFF 0xFD 0x00`, active motor command, or skier `BOOT` long-press) immediately turns the LED green and re-arms the disconnect failsafe.

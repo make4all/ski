@@ -15,7 +15,7 @@ Modular, allergy-safe mounting plan for the **5 VibraForge `v15`/`v16` Pro Helic
 **Already owned / free at home:**
 - [x] **`20 mm` non-elastic Velcro bands** *(already purchased — use for the 3 armbands, and trim scrap strips lengthwise to `~10 mm` for sleeve wire-guide tabs & slider stop collars!)*
 - [x] **Old 100% cotton T-shirt / jersey scraps** (for sewing the Left-Shoulder CU pouch & hip power-bank pouch)
-- [x] **Spare 3D-printed `v14`/`v15`/`v16` PETG parts ([vibraforge-cases/stl/](../vibraforge-cases/stl/)):** `2×` `CU C-Clip` (`cu_c_clip.stl`) + `3×` `Pod Wire Plug` (`pod_wire_plug.stl`) + `1×` `CU Port Plug` (`cu_port_plug.stl`, `CN4`) + `2×` `CU Wire Clamp Shim` (`cu_wire_clamp_shim.stl`) + `1×` `CU Antenna Coax Saddle` (`cu_ant_coax_saddle.stl`) + `1×` spare `Pod Garmin Shirt Base` (`pod_garmin_shirt_base.stl`)
+- [x] **Spare 3D-printed `v14`/`v15`–`v17` PETG parts ([cases/vibraforge-cases/stl/](../cases/vibraforge-cases/stl/)):** `2×` `CU C-Clip` (`cu_c_clip.stl`) + `3×` `Pod Wire Plug` (`pod_wire_plug.stl`) + `1×` `CU Port Plug` (`cu_port_plug.stl`, `CN4`) + `2×` `CU Wire Clamp Shim` (`cu_wire_clamp_shim.stl`) + `1×` `CU Antenna Coax Saddle` (`cu_ant_coax_saddle.stl`) + `1×` spare `Pod Garmin Shirt Base` (`pod_garmin_shirt_base.stl`)
 
 **Purchase now (allergy-safe — zero silicone grip strips, zero adhesives):**
 - [ ] **`3/4" (20 mm)` soft woven / plush knit elastic** (`2–3 yards`, plain polyester/nylon/cotton, **NO silicone backing**) — for the Sliding Shoulder Yoke horizontal bar + tensioned shoulder tabs, optional `~5 cm` stretch splices in your non-elastic Velcro armbands, optional figure-8 shoulder loops, and waist belt
@@ -30,8 +30,8 @@ Modular, allergy-safe mounting plan for the **5 VibraForge `v15`/`v16` Pro Helic
 
 ### Cables to Verify & Label Ahead
 > **Before plugging anything in ([README.md](../README.md)):**
-> 1. Confirm every 4-pin JST-SH cable is **Pin 1→1 straight-through** (fold into a U with both plugs pointing the same way and silver crimp windows UP — both ends must read **Black – Red – Blue – Yellow** in the exact same order).
-> 2. Confirm every pod's inset `→` arrow points **Input (`-X`) → Output (`+X`)**. Reversing input/output can short the driver board.
+> 1. Confirm every 4-pin JST-SH cable for small round LRA pods (`Board_LRA v4`) is **Pin 1→1 straight-through** (fold into a U with both plugs pointing the same way and silver crimp windows UP — both ends must read **Black – Red – Blue – Yellow** in the exact same order).
+> 2. Confirm every small round pod's inset `→` arrow points **Input (`-X`) → Output (`+X`)**. *(If using a big VCA pod — see [`../cases/vca-pod/HANDOFF.md`](../cases/vca-pod/HANDOFF.md) — its Input is on **`+X`**, and legacy `Board_VCA` PCBs labeled `RX GND +5V VCC` require a labeled **`Pin 1→4` flipped cable** on their Input so `+5V` and `GND` are not shorted!)*
 
 | Label | Chain / Port | Route (Left-Shoulder CU, `USB-C` Down) | Target Length | Pod Type |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ Modular, allergy-safe mounting plan for the **5 VibraForge `v15`/`v16` Pro Helic
 Build all of these modular sub-assemblies **before** touching any shirt. You will prepare **both** high-chest mounting options so you can A/B test them back-to-back this week.
 
 ### A. Control Unit (`v14` + `v16` Shims, Option B — Left Shoulder) & `v15`/`v16` Garmin Pod Fit Check
-> **Case Fit Note ([`vibraforge-cases/stl/`](../vibraforge-cases/stl/) — `v14` CU + `v15`/`v16` Garmin Pods & Shims, 11 zero-support STLs):**
+> **Case Fit Note ([`cases/vibraforge-cases/stl/`](../cases/vibraforge-cases/stl/) — `v14` CU + `v15`–`v17` Garmin Pods & Shims, 11 zero-support STLs):**
 > - **Motor Pods (`v15`/`v16` Helical Garmin Twist — `pod_garmin_shirt_base.stl`, `pod_garmin_mid_cap.stl`, `pod_garmin_end_cap.stl`, `pod_wire_plug.stl`):** Wrap *around* your complete original assembled round pucks (`Ø 20.33 × 13.9 mm`). Drop the plugged-in puck straight into the cap's `8.0 mm` plug bay, slide a captive `45°` dovetail `Pod Wire Plug` into each ear to pin the 4 JST-SH wires, and twist `48°` clockwise onto any `Pod Garmin Shirt Base` (`8×` chafe-free `Ø 2.8 mm` sew/pin holes, `2×` scalloped `+Y/-Y` ergonomic pinch-grip tabs for effortless counter-hold when untwisting, and `1.50 mm` proud puck nose against the shirt; cap top has `120°` semicircular slits for `20–26 mm` woven Velcro/elastic straps at straight or diagonal angles).
 > - **Control Unit (`v14` shells + `v16` drop-in shims — `cu_bottom_shell.stl`, `cu_top_lid.stl`, `cu_boot_plunger.stl`, `cu_port_plug.stl`, `cu_c_clip.stl`, `cu_wire_clamp_shim.stl`, `cu_ant_coax_saddle.stl`):** **Replaces** any stock VibraForge plastic housing — remove the **bare Small Control Unit PCB (`36.30 × 32.85 mm`) + Seeed XIAO ESP32-S3** and drop the bare PCB directly onto `CU Bottom Shell`'s 3 support pads.
 

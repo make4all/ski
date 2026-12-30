@@ -57,11 +57,11 @@
       <div class="box">
         <h2>1. EVERYDAY CONTROLS (what you press → what the skier feels)</h2>
         <table>
-          <tr><td class="blue">Move Joystick</td><td><b>STEER</b> only. Style set in Setup step 1: Rabbit (3-tap chest hop), Swipe, 2-Arm (L/R wrists), Phantom, Dyn-Pan.</td></tr>
-          <tr><td class="blue">Back Top (Blue)</td><td><b>FASTER</b> <i>(raised ridge paddle)</i> — left arm, cue plays 2× on a tap; hold repeats.</td></tr>
-          <tr><td class="red">Back Bottom (Red)</td><td><b>SLOWER</b> <i>(smooth lower paddle)</i> — left arm, cue plays 1× on a tap; hold repeats.</td></tr>
-          <tr><td class="teal">Front M5 Button</td><td><b>STOP</b> — left arm, 3 strong pulses on a tap; keeps pulsing while held.<br><b>Double-press front M5</b> = System Check (or Confirm Sleep after 3-min chime).</td></tr>
-          <tr><td class="red">Click Joystick</td><td><b>E-STOP</b> — right arm (both arms in 2-Arm), starts the instant you press. A click buzzes solid strong for 1 s; hold to keep buzzing until you let go.</td></tr>
+          <tr><td class="blue">Move Joystick</td><td><b>STEER</b> only. Style set in Setup step 1: Rabbit, Swipe, 2-Arm (L/R wrists), Phantom, Dyn-Pan, Rabbit2, 1-Side.</td></tr>
+          <tr><td class="blue">Back Top (Blue)</td><td><b>FASTER</b> <i>(raised ridge paddle)</i> — lower left arm (<code>left_arm_2</code>), cue plays 2× on a tap; hold repeats.</td></tr>
+          <tr><td class="red">Back Bottom (Red)</td><td><b>SLOWER</b> <i>(smooth lower paddle)</i> — upper left arm (<code>left_arm</code>), cue plays 1× on a tap; hold repeats.</td></tr>
+          <tr><td class="teal">Front M5 Button</td><td><b>STOP</b> — both left-arm motors, 3 strong pulses (2.5 Hz) on a tap; keeps pulsing while held.<br><b>Double-press front M5</b> = System Check (5-motor sweep).</td></tr>
+          <tr><td class="red">Click Joystick</td><td><b>E-STOP</b> — right arm (both arms in 2-Arm), rapid 6.25 Hz pulse starting the instant you press (at least 1 s on click; continues while held).</td></tr>
           <tr><td class="red">Blue + Red together</td><td><b>E-STOP</b> when Setup step 3 = <b>BOTH BK ON</b> (default).<br><i>If Setup step 3 = BOTH BK OFF, squeezing both = <b>SLOWER</b> (Joystick Click still E-Stops).</i></td></tr>
         </table>
       </div>
@@ -94,14 +94,14 @@
         </ul>
       </div>
       <div class="box b-purple">
-        <h2>4. SLEEP &amp; WAKE (chairlift / lodge — never auto-sleeps)</h2>
+        <h2>4. SLEEP &amp; WAKE (chairlift / lodge)</h2>
         <table>
-          <tr><td class="pur">Guide sleep</td><td>After 3 min idle a 3-note chime plays; <b>double-press the front M5 button within 10 s</b> to sleep (ignore it to stay awake).</td></tr>
-          <tr><td class="pur">Skier sleep/wake</td><td>Hold skier <b>BOOT 1.5 s, then release</b>: toggles sleep/wake on both units.</td></tr>
+          <tr><td class="pur">Auto-sleep</td><td>Guide sleeps automatically after <b>2 min idle</b> when linked (<b>3 min</b> unlinked; shuts off after <b>60 min</b> unplugged sleep).</td></tr>
+          <tr><td class="pur">Skier sleep/wake</td><td>Hold skier <b>BOOT 1.5 s, then release</b>: toggles sleep/wake on both units anytime.</td></tr>
           <tr><td class="pur">Wake</td><td>Move the stick or press any guide button, or hold skier BOOT 1.5 s and release.</td></tr>
           <tr><td class="pur">Skier feels</td><td>Sleep: left arm strong→medium→weak. Wake: weak→strong. Skier LED off while asleep.</td></tr>
         </table>
-        <p class="note">Asleep = no link-loss alarm. Wake before you ski.</p>
+        <p class="note">Asleep = no link-loss alarm &amp; ~10× lower battery draw. Any control wakes in ~30 ms.</p>
       </div>
       <div class="box b-amber">
         <h2>5. OTHER SKIER SIGNALS</h2>
@@ -121,7 +121,7 @@
     <span>SETUP, SOUNDS, LEARNING MODE &amp; CHECKLIST — FRONT-M5 STOP</span>
     <span class="badge">SETUP STEP 2 = FRONT M5</span>
   </h1>
-  <p class="sub">Guide = M5StickS3 + joystick + dual button (<code>v17</code> case; optional <code>front_m5_button_protruding.stl</code> hat). Skier = VibraForge control unit (XIAO ESP32-S3, <code>v14/v15</code> cases). Link: ESP-NOW, channel 11.</p>
+  <p class="sub">Guide = M5StickS3 + joystick + dual button (<code>v22–v25</code> case; optional <code>front_m5_button_protruding.stl</code> hat). Skier = VibraForge control unit (XIAO ESP32-S3, <code>v14–v17</code> cases). Link: ESP-NOW, channel 11.</p>
   <div class="cols">
     <div class="col">
       <div class="box">
@@ -129,10 +129,10 @@
         <table>
           <tr><td>Enter</td><td>Short-press right-side <b>B</b> (recessed inside guard collar). All motors OFF. Auto-cancels after 20 s.</td></tr>
           <tr><td>Move</td><td>Stick left/right = step tab · up/down (or front M5) = pick option · <b>B again = Save &amp; exit</b>.</td></tr>
-          <tr><td>1 Steering</td><td>Rabbit <i>(default)</i> · Swipe · 2-Arm · Phantom · Dyn-Pan</td></tr>
+          <tr><td>1 Steering</td><td>Rabbit <i>(default)</i> · Swipe · 2-Arm · Phantom · Dyn-Pan · Rabbit2 · 1-Side</td></tr>
           <tr><td>2 Stop button</td><td><span class="hi">FRONT M5 (this sheet — select &amp; save!)</span> · <i>(Stick Clk uses the other sheet)</i></td></tr>
           <tr><td>3 E-Stop</td><td>Both Back ON <i>(default: Blue+Red = E-Stop)</i> · Both Back OFF <i>(Blue+Red = Slower)</i></td></tr>
-          <tr><td>4 Speed cue</td><td>1-Mtr Hi/Lo <i>(default)</i> · 2-Mtr Swipe · 1-Mtr Ramp · 1-Mtr Pulse (accelerando = faster)</td></tr>
+          <tr><td>4 Speed cue</td><td>Split Hi/Lo <i>(default)</i> · 2-Mtr Split · Split Ramp · Split Pulse <i>(accelerando = faster)</i></td></tr>
           <tr><td>5 Fall detect</td><td>Off <i>(default)</i> · Impact · Freefall · Imp+Still · Spin+Imp · Vert Drop</td></tr>
         </table>
         <p class="note">Setup is a risk on the slope (motors off, no E-Stop): select <b>FRONT M5</b> and lock Setup before skiing (checklist).</p>
@@ -157,7 +157,7 @@
           <tr><td>Soft high→low</td><td>Link-lost siren muted (double-press front M5 while disconnected; re-arms 10 s after reconnect)</td></tr>
           <tr><td class="red">Fast warble</td><td>Fall warning (5 s)</td></tr>
           <tr><td>3 tones + "Battery low"</td><td>Guide battery low (&lt; 20 %, repeats; faster below 10 %)</td></tr>
-          <tr><td class="pur">3-note / b-boo / tick</td><td>Sleep prompt / going to sleep / woke up</td></tr>
+          <tr><td class="pur">b-boo / tick</td><td>Going to sleep / woke up</td></tr>
           <tr><td class="blue">Low bonk ×2</td><td>Check: no link</td></tr>
           <tr><td>Voice</td><td>Setup prompts; "Saved", "Cancelled"</td></tr>
         </table>
@@ -172,7 +172,7 @@
           <li>Run Learning mode once (or at least: skier check + hold B 1.5 s link-loss test).</li>
           <li>Walk out of range and back: siren + skier buzz, then chime on return.</li>
           <li>Check the alarm is audible on battery (no USB) and the guide does not reset.</li>
-          <li>Skier U.FL antenna attached; cables seated; puck chains: CN1 chest L→R · CN2 elbow→wrist · CN3 right arm.</li>
+          <li>Skier U.FL antenna attached; cables Pin 1→1; puck chains: <b>CN1</b> chest L→R · <b>CN2</b> right arm · <b>CN3</b> left elbow→wrist.</li>
         </ul>
       </div>
     </div>

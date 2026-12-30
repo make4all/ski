@@ -4,7 +4,7 @@ This folder merges [`huangbj16/ski_guide`](https://github.com/huangbj16/ski_guid
 
 The previous MicroPython BLE implementation remains untouched in [`../code/`](../code/) as a backup.
 
-- **Hardware Assembly & Waterproofing (`v17` Guide Case + `v14`/`v15` VibraForge Cases):** [`../ASSEMBLY.md`](../ASSEMBLY.md) & [`../docs/shirt-mounting-guide.md`](../docs/shirt-mounting-guide.md)
+- **Hardware Assembly & Waterproofing (`v22`–`v25` Guide Case, `v05` Waterproof Guide Case, `v14`–`v17` VibraForge Cases & `v5` VCA Pods):** [`../cases/ASSEMBLY.md`](../cases/ASSEMBLY.md), [`../cases/waterproof-guide-case/ASSEMBLY.md`](../cases/waterproof-guide-case/ASSEMBLY.md), [`../cases/vca-pod/HANDOFF.md`](../cases/vca-pod/HANDOFF.md) & [`../docs/shirt-mounting-guide.md`](../docs/shirt-mounting-guide.md)
 - **Printable 2-Page Pocket Cheat Sheets (pick the one matching your Setup Step 2 Stop configuration):**
   - **Stick-Click Stop (Default — `STICK CLK`):** [`../docs/cheatsheet/ski_cheatsheet_stick_click_stop.pdf`](../docs/cheatsheet/ski_cheatsheet_stick_click_stop.pdf)
   - **Front-M5 Stop (`FRONT M5`):** [`../docs/cheatsheet/ski_cheatsheet_front_m5_stop.pdf`](../docs/cheatsheet/ski_cheatsheet_front_m5_stop.pdf)
@@ -20,11 +20,13 @@ The previous MicroPython BLE implementation remains untouched in [`../code/`](..
 ### Skier Unit (VibraForge Control Unit + Seeed XIAO ESP32S3)
 > **Attach the XIAO's external u.FL 2.4 GHz antenna before powering on!** Power the Control Unit from a USB-C power bank via the PCB's **top-right USB-C port** (never plug both USB-C ports at once).
 
-Default 5-motor layout (`SKI_WIRING_4MOTOR_PER_CHAIN = 0` in [`ski_config.h`](libraries/SkiControl/src/ski_config.h)):
-- **CN1 (`D0` / `GPIO 1`, chain 0):** `chest_left` (`addr 0`) → `chest_right` (`addr 1`)
-- **CN2 (`D1` / `GPIO 2`, chain 1):** `right_arm` (`addr 0`)
-- **CN3 (`D2` / `GPIO 3`, chain 2):** `left_arm` upper/elbow (`addr 0`, Slower) → `left_arm_2` lower/wrist (`addr 1`, Faster); Non-Emergency Stop buzzes **both** together (`3 × 200 ms` `d15` pulses)
-- **CN4 (`D3` / `GPIO 4`, chain 3):** spare (`addr 0` / `addr 1`); buzzes only in the power-on self-check, which sweeps all 8 port/address positions.
+Default 5-motor layout (`SKI_WIRING_4MOTOR_PER_CHAIN = 0` in [`ski_config.h`](libraries/SkiControl/src/ski_config.h); hold the Control Unit face-up with **`USB1` power USB-C at top-right**):
+- **CN1 (`•`, left-top, `D0` / `GPIO 1`, chain 0):** `chest_left` (`addr 0`) → `chest_right` (`addr 1`)
+- **CN2 (`••`, left-bottom, `D1` / `GPIO 2`, chain 1):** `right_arm` (`addr 0`)
+- **CN3 (`•••`, right-bottom, `D2` / `GPIO 3`, chain 2):** `left_arm` upper/elbow (`addr 0`, Slower) → `left_arm_2` lower/wrist (`addr 1`, Faster); Non-Emergency Stop buzzes **both** together (`3 × 200 ms` `d15` pulses)
+- **CN4 (`••••`, right-top, `D3` / `GPIO 4`, chain 3):** spare (`addr 0` / `addr 1`); buzzes only in the power-on / `BOOT` self-check, which sweeps all 8 port/address positions.
+
+> **Cable & VCA Pod Polarity Warning:** Small round LRA pods (`Board_LRA v4`, input on `-X`) use standard **Pin `1→1` STEMMA QT / Qwiic** cables (U-fold check with crimp windows UP: identical `Black–Red–Blue–Yellow` order on both plugs). Big **VCA pods** have input on **`+X`** (arrow tail + sunken bar), and older `Board_VCA` PCBs (`RX GND +5V VCC` silkscreen on `CN6` Input) have a reversed input pinout — plugging a `Pin 1→1` cable into a legacy `Board_VCA` Input **shorts `+5V ↔ GND`** and trips the Control Unit's `F2` (`LF200`) polyfuse at `~125 °C`! Legacy `Board_VCA` units require a labeled **`Pin 1→4` flipped cable** on their Input (`CN5` Output is standard `Pin 1→1`).
 
 *(Set `SKI_WIRING_4MOTOR_PER_CHAIN = 1` in `ski_config.h` to match Bingjian's 4-motor 1-per-port layout: `D0` left arm, `D1` left chest, `D2` right arm, `D3` right chest. `2-MTR SPLIT` and Stop automatically fall back to single-motor `left_arm`.)*
 
@@ -151,16 +153,16 @@ Skier `BOOT` summary (normal use): tap = self-check sweep · hold 1.5 s then rel
 
 | # | Cue | What the skier feels |
 |---|-----|----------------------|
-| 1 | Steer left | Chest-left pattern for your steering style (`RABBIT`, `SWIPE`, `2-ARM` left wrist, `PHANTOM`, `DYN-PAN`, `RABBIT2`) |
+| 1 | Steer left | Chest-left pattern for your steering style (`RABBIT`, `SWIPE`, `2-ARM` left wrist, `PHANTOM`, `DYN-PAN`, `RABBIT2`, `1-SIDE`) |
 | 2 | Steer right | Mirror pattern on the right (`2-ARM`: right wrist) |
-| 3 | Faster | Left-arm cue for your speed style, played twice on a tap |
-| 4 | Slower | Left-arm cue, played once on a tap |
-| 5 | Stop | Three fast, strong pulses on the left arm |
-| 6 | E-Stop | Right arm solid and strong, at least 1 s (both arms in `2-ARM`) |
+| 3 | Faster | Lower left-arm (`left_arm_2`) cue for your speed style, played twice on a tap |
+| 4 | Slower | Upper left-arm (`left_arm`) cue, played once on a tap |
+| 5 | Stop | Three `2.5 Hz` strong pulses (`3 × 200 ms` at `d15`) on **both** left-arm motors |
+| 6 | E-Stop | Right arm rapid `6.25 Hz` urgent pulse (`110 ms ON / 50 ms OFF` at `d15`), at least 1 s (both arms in `2-ARM`) |
 | 7 | Connection check | Each motor buzzes in turn, then a left + right arm double-tap |
 | 8 | Low battery | Left arm strong, medium, weak, repeated 3 times |
-| 9 | Fall warning | All motors strong for 5 s |
-| 10 | Link lost | The guide goes silent on purpose; the skier unit raises its own alarm: all motors strong for 2 s |
+| 9 | Fall warning | Full-body siren (alternating 3-motor Chest+R ↔ L-Arms+R at `2.5 Hz`, `d15`) for 5 s |
+| 10 | Link lost | The guide goes silent on purpose; the skier unit raises its own alarm: full-body siren (`d15`) for 2 s |
 | 11 | Sleep | Left arm strong, medium, weak (guide goes quiet) |
 | 12 | Wake | Left arm weak, then strong |
 

@@ -24,7 +24,7 @@
 
 The v4 parts (`vca_snap_base_v4.stl`, `vca_snap_cap_v4.stl`, `vca_twist_base_v4.stl`, `vca_twist_cap_v4.stl`) and v5 snap cap (`vca_snap_cap_v5.stl`) live in `stl/`. The repo ignores `*.stl`, so commit print STLs with `git add -f` if committing.
 - Bases are right side up and caps upside down, as they print.
-- Starting fresh, print all four. Each pod also needs two v17 `pod_wire_plug.stl`, one per cable (`../steps/30_export_v17_wire_plug_stl.py`).
+- Starting fresh, print all four. Each pod also needs two v17 `pod_wire_plug.stl`, one per cable (`../vibraforge-cases/steps/30_export_v17_wire_plug_stl.py`).
 
 **Goal:** bring the large VibraForge VCA vibration unit in line with the final small round pods (`../` v15–v17). A PETG ring is sewn to the outside of the base-layer shirt, and a cap holds the unit with its cables still plugged in. The cap comes off for washing.
 
@@ -61,7 +61,10 @@ There are two latch options to compare:
   - From Z 13.8 to the ceiling it keeps v3's 37.4 mm (`POCKET_L_TOP`), 0.16 mm per end around the back cap's 37.08 mm plate. A pocket 36.9 mm all the way up would be 0.18 mm too short for the plate.
 - **Cables:**
   - The enclosure's JST windows on both long walls lead into open-bottom 8.0 mm plug bays.
-  - The v17 45° dovetail wire channels are raised to the VCA port height, so the unchanged `pod_wire_plug.stl` (v17) locks the wires in both caps.
+  - The v17 45° dovetail wire channels are raised to the VCA port height, so the unchanged `pod_wire_plug.stl` (v17) locks the wires in both caps (`../vibraforge-cases/steps/30_export_v17_wire_plug_stl.py`).
+  - **CRITICAL — `Board_VCA` Input Cable Polarity Warning (VibraForge Issue `#5`):** Older rectangular `Board_VCA` PCBs (`Dec 23` green PCB / `Jan 13, 2025` PCB with `RX GND +5V VCC` printed next to `CN6` Input) use the pre-`v4` reversed input pinout (`1:RX, 2:GND, 3:+5V, 4:VCC`), whereas `Small_Unit v2.0` (`CN1`–`CN4`) and `Board_LRA v4` use `1:VCC, 2:+5V, 3:GND, 4:TX/RX`.
+    - **Never plug a standard `Pin 1→1` STEMMA QT / Qwiic cable into a legacy `Board_VCA` Input (`+X`)**: it reverses **`+5V` (Pin 2) and `GND` (Pin 3)** (dead short!), tripping the Control Unit's `F2` (`LF200`) polyfuse at `~125 °C` and risking damage to the VCA's `PIC16F18313`. (Plugging into VCA Output `CN5` on `-X` won't short power, because `CN5` is `1:VCC, 2:+5V, 3:GND, 4:TX`, but `ESP_TX` hits `PIC_TX` so the VCA will not buzz.)
+    - Legacy `Board_VCA` units **require a clearly labeled `Pin 1→4` flipped JST-SH cable on their `+X` Input** (their `-X` Output `CN5` already matches `Pin 1→1` if daisy-chaining out to a `Board_LRA v4` pod). Only use a `Pin 1→1` input cable if the VCA uses an updated `v4`-pinout PCB (`VCC +5V GND RX`).
 - **Orientation:** the VCA's input is on **+X** (`INPUT_SIDE` in `steps/_common.py`), the opposite side from the small pods. v1 copied the small pods' −X; the first prints showed the arrow backwards.
   - The inset arrow on the cap top points from the input (+X) to the output (−X).
   - **v3:** the whole arrow (8.5 × 3.4 mm shaft, 7.0 × 8.6 mm head) is a window through the 2.2 mm roof (`top_marks`).
@@ -215,17 +218,18 @@ The joint's numbers and builders are in `steps/_common.py` (the `TW_*` block, `t
 - `reference/`: the meshes steps 05, 80 and 90 read (STLs are gitignored; see `reference/README.md`).
 - `tools/fusion_run.ps1`: a PowerShell version of `run.py` for Windows without Python. It uses the repo's `prelude.py`.
 
-From the repo root:
+From the `cases/` directory (or prefix `run.py` and paths with `cases/` from the repo root):
 
-```
-python run.py vibraforge-cases/vca-pod/steps/05_reference_unit.py --write --doc vca_pod --project vibraforge-cases/vca-pod
-python run.py vibraforge-cases/vca-pod/steps/10_snap_variant.py --write --doc vca_pod --project vibraforge-cases/vca-pod
-python run.py vibraforge-cases/vca-pod/steps/20_twist_variant.py --write --doc vca_pod --project vibraforge-cases/vca-pod
-python run.py vibraforge-cases/vca-pod/steps/25_twist_coupons.py --write --doc vca_pod --project vibraforge-cases/vca-pod
-python run.py vibraforge-cases/vca-pod/steps/30_snap_strap_slits.py --write --doc vca_pod --project vibraforge-cases/vca-pod
-python run.py vibraforge-cases/vca-pod/steps/90_check.py --doc vca_pod --project vibraforge-cases/vca-pod
-python run.py vibraforge-cases/vca-pod/steps/80_render.py --write --doc vca_pod --project vibraforge-cases/vca-pod
-python run.py vibraforge-cases/vca-pod/steps/95_export.py --doc vca_pod --project vibraforge-cases/vca-pod --set label=v6
+```bash
+cd cases
+python3 run.py vca-pod/steps/05_reference_unit.py --write --doc vca_pod --project vca-pod
+python3 run.py vca-pod/steps/10_snap_variant.py --write --doc vca_pod --project vca-pod
+python3 run.py vca-pod/steps/20_twist_variant.py --write --doc vca_pod --project vca-pod
+python3 run.py vca-pod/steps/25_twist_coupons.py --write --doc vca_pod --project vca-pod
+python3 run.py vca-pod/steps/30_snap_strap_slits.py --write --doc vca_pod --project vca-pod
+python3 run.py vca-pod/steps/90_check.py --doc vca_pod --project vca-pod
+python3 run.py vca-pod/steps/80_render.py --write --doc vca_pod --project vca-pod
+python3 run.py vca-pod/steps/95_export.py --doc vca_pod --project vca-pod --set label=v6
 ```
 
 Add `--set twist_delta=0.2` (for example) to steps 20, 90 and 95 to build the full twist cap with another preload. Exports go to `stl/vca_*_v5.stl` (bases right side up, caps upside down) and `versions/vca_pod_v5.f3d`, both under `vca-pod/`.
