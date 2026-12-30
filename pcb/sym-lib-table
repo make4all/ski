@@ -1,0 +1,6 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "Seeed_Studio_XIAO_Series") (type "KiCad") (uri "${KIPRJMOD}/seed_studio/Seeed_Studio_XIAO_Series.kicad_sym") (options "") (descr ""))
+	(lib (name "SMT-0830-T-HT-R") (type "KiCad") (uri "${KIPRJMOD}/SMT_0830_T_HT_R/SMT-0830-T-HT-R.kicad_sym") (options "") (descr ""))
+	(lib (name "SMT-0931-S-R") (type "KiCad") (uri "${KIPRJMOD}/SMT_0931_S_R/SMT-0931-S-R.kicad_sym") (options "") (descr ""))
+)
