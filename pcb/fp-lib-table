@@ -1,6 +1,0 @@
-(fp_lib_table
-	(version 7)
-	(lib (name "seed_studio") (type "KiCad") (uri "${KIPRJMOD}/seed_studio") (options "") (descr ""))
-	(lib (name "SMT_0830_T_HT_R") (type "KiCad") (uri "${KIPRJMOD}/SMT_0830_T_HT_R") (options "") (descr ""))
-	(lib (name "SMT_0931_S_R") (type "KiCad") (uri "${KIPRJMOD}/SMT_0931_S_R") (options "") (descr ""))
-)
