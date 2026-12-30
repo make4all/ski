@@ -1,0 +1,150 @@
+
+(footprint XDCR_SMT-0830-T-HT-R (layer F.Cu) (tedit 6B34382E)
+  (descr "")
+  (attr smd)
+  (fp_text reference REF** (at -1.425 -6.235 0) (layer F.SilkS)
+    (effects (font (size 1.0 1.0) (thickness 0.15)))
+  )
+  (fp_text value XDCR_SMT-0830-T-HT-R (at 7.735 6.6 0) (layer F.Fab)
+    (effects (font (size 1.0 1.0) (thickness 0.15)))
+  )
+  (pad N smd custom (at -3.6 3.6) (size 1.0 1.0) (layers F.Cu) (options (clearance outline) (anchor rect))
+    (primitives
+      (gr_poly
+        (pts
+          (xy 1.59056 0.19792)
+          (xy -0.24792 -1.64056)
+          (xy -1.15 -0.68848)
+          (xy -1.15 1.15)
+          (xy 0.68848 1.15)
+        ) (width 0)
+      )
+    )
+  )
+  (pad 4 smd custom (at 3.6 3.6) (size 1.0 1.0) (layers F.Cu) (options (clearance outline) (anchor rect))
+    (primitives
+      (gr_poly
+        (pts
+          (xy 0.24792 -1.64056)
+          (xy -1.59056 0.19792)
+          (xy -0.68848 1.15)
+          (xy 1.15 1.15)
+          (xy 1.15 -0.68848)
+        ) (width 0)
+      )
+    )
+  )
+  (pad 2 smd custom (at 3.45 -3.45) (size 1.0 1.0) (layers F.Cu) (options (clearance outline) (anchor rect))
+    (primitives
+      (gr_poly
+        (pts
+          (xy -1.44056 -0.34792)
+          (xy 0.39792 1.49056)
+          (xy 1.55 0.23848)
+          (xy -0.28848 -1.6)
+        ) (width 0)
+      )
+    )
+  )
+  (pad P smd custom (at -3.6 -3.6) (size 1.0 1.0) (layers F.Cu) (options (clearance outline) (anchor rect))
+    (primitives
+      (gr_poly
+        (pts
+          (xy -0.24792 1.64056)
+          (xy 1.59056 -0.19792)
+          (xy 0.68848 -1.15)
+          (xy -1.15 -1.15)
+          (xy -1.15 0.68848)
+        ) (width 0)
+      )
+    )
+  )
+  (fp_line (start -4.25 -4.25) (end 4.25 -4.25) (layer F.Fab) (width 0.127))
+  (fp_line (start 4.25 -4.25) (end 4.25 4.25) (layer F.Fab) (width 0.127))
+  (fp_line (start 4.25 4.25) (end -4.25 4.25) (layer F.Fab) (width 0.127))
+  (fp_line (start -4.25 4.25) (end -4.25 -4.25) (layer F.Fab) (width 0.127))
+  (fp_line (start -1.5 -4.25) (end 1.5 -4.25) (layer F.SilkS) (width 0.127))
+  (fp_line (start 4.25 -1.5) (end 4.25 1.5) (layer F.SilkS) (width 0.127))
+  (fp_line (start -1.5 4.25) (end 1.5 4.25) (layer F.SilkS) (width 0.127))
+  (fp_line (start -4.25 -1.5) (end -4.25 1.5) (layer F.SilkS) (width 0.127))
+  (fp_line (start -5.0 -5.5) (end -5.0 5.0) (layer F.CrtYd) (width 0.05))
+  (fp_line (start -5.0 5.0) (end 5.5 5.0) (layer F.CrtYd) (width 0.05))
+  (fp_line (start 5.5 5.0) (end 5.5 -5.5) (layer F.CrtYd) (width 0.05))
+  (fp_line (start 5.5 -5.5) (end -5.0 -5.5) (layer F.CrtYd) (width 0.05))
+  (fp_poly
+    (pts
+      (xy -2.00944 3.79792)
+      (xy -3.84792 1.95944)
+      (xy -4.75 2.91152)
+      (xy -4.75 4.75)
+      (xy -2.91152 4.75)
+    ) (layer F.Paste) (width 0)
+  )
+  (fp_poly
+    (pts
+      (xy 2.00944 -3.79792)
+      (xy 3.84792 -1.95944)
+      (xy 5.0 -3.21152)
+      (xy 3.16152 -5.05)
+    ) (layer F.Paste) (width 0)
+  )
+  (fp_poly
+    (pts
+      (xy 3.84792 1.95944)
+      (xy 2.00944 3.79792)
+      (xy 2.91152 4.75)
+      (xy 4.75 4.75)
+      (xy 4.75 2.91152)
+    ) (layer F.Paste) (width 0)
+  )
+  (fp_poly
+    (pts
+      (xy -3.84792 -1.95944)
+      (xy -2.00944 -3.79792)
+      (xy -2.91152 -4.75)
+      (xy -4.75 -4.75)
+      (xy -4.75 -2.91152)
+    ) (layer F.Paste) (width 0)
+  )
+  (fp_poly
+    (pts
+      (xy -1.80944 3.84792)
+      (xy -3.84792 1.80944)
+      (xy -4.85 2.91152)
+      (xy -4.85 4.85)
+      (xy -2.91152 4.85)
+    ) (layer F.Mask) (width 0)
+  )
+  (fp_poly
+    (pts
+      (xy 1.75944 -3.79792)
+      (xy 3.79792 -1.75944)
+      (xy 5.2 -3.21152)
+      (xy 3.16152 -5.25)
+    ) (layer F.Mask) (width 0)
+  )
+  (fp_poly
+    (pts
+      (xy 3.79792 1.80944)
+      (xy 1.85944 3.74792)
+      (xy 2.81152 4.85)
+      (xy 4.85 4.85)
+      (xy 4.85 2.81152)
+    ) (layer F.Mask) (width 0)
+  )
+  (fp_poly
+    (pts
+      (xy -3.84792 -1.85944)
+      (xy -1.90944 -3.79792)
+      (xy -2.81152 -4.85)
+      (xy -4.85 -4.85)
+      (xy -4.85 -2.81152)
+    ) (layer F.Mask) (width 0)
+  )
+  (fp_line (start -5.75 -3.75) (end -6.75 -3.75) (layer F.SilkS) (width 0.127))
+  (fp_line (start -6.25 -4.25) (end -6.25 -3.25) (layer F.SilkS) (width 0.127))
+  (fp_line (start -5.5 3.75) (end -6.5 3.75) (layer F.SilkS) (width 0.127))
+  (fp_line (start -5.5 3.75) (end -6.5 3.75) (layer F.Fab) (width 0.127))
+  (fp_line (start -6.75 -3.75) (end -5.75 -3.75) (layer F.Fab) (width 0.127))
+  (fp_line (start -6.25 -4.25) (end -6.25 -3.25) (layer F.Fab) (width 0.127))
+)
