@@ -16,18 +16,23 @@ import argparse
 import base64
 import csv
 import datetime as dt
-import fcntl
 import glob
 import os
 import select
 import struct
 import sys
-import termios
 import time
 import zlib
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+try:
+    import fcntl
+    import termios
+except ImportError:  # Windows: serial access goes through pyserial instead.
+    fcntl = None  # type: ignore
+    termios = None  # type: ignore
 
 RECORD_FMT = "<BBBBHH I iii".replace(" ", "")
 RECORD_SIZE = struct.calcsize(RECORD_FMT)
@@ -167,6 +172,8 @@ class SerialLink:
             time.sleep(0.2)
             self._pyserial.reset_input_buffer()
         except ImportError:
+            if termios is None or fcntl is None:
+                sys.exit("pyserial is required on Windows. Install it with: py -m pip install pyserial")
             self._fd = os.open(self.port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
             attrs = termios.tcgetattr(self._fd)
             attrs[0] = 0  # iflag
@@ -454,7 +461,7 @@ def decode_records(
 
 
 def write_csv(path: Path, rows: List[Dict[str, Any]], fieldnames: List[str]) -> None:
-    with path.open("w", newline="") as f:
+    with path.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fieldnames)
         w.writeheader()
         for row in rows:
@@ -598,7 +605,7 @@ def save_decoded(
     write_csv(out_dir / "events.csv", events, event_cols)
     write_csv(out_dir / "heartbeats.csv", heartbeats, hb_cols)
     summary = build_summary(events, heartbeats, skipped)
-    (out_dir / "summary.md").write_text(summary)
+    (out_dir / "summary.md").write_text(summary, encoding="utf-8")
     print(f"Saved {len(events)} events + {len(heartbeats)} heartbeats ({len(blob)} B) to {out_dir}")
     print("\n" + summary)
     return out_dir
@@ -746,6 +753,9 @@ def main() -> None:
     p_dec.add_argument("--out", default="logs/decoded")
 
     args = ap.parse_args()
+    # Legacy Windows code pages cannot print every summary character.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     if args.cmd == "decode":
         blob = Path(args.binfile).read_bytes()
         save_decoded(Path(args.out), blob)
