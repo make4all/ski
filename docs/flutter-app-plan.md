@@ -220,6 +220,24 @@ Save and share **one `.zip` bundle per session/day** (e.g., `ski_A3F2_2026-12-26
 
 Full screen wireframes, DeafBlind accessibility requirements (iOS VoiceOver, refreshable Braille displays, TalkBack, `CoreHaptics` alert patterns, `MergeSemantics`, Dynamic Type, persistent status lines), and interaction details are documented in [`docs/flutter-ui-spec.md`](flutter-ui-spec.md). Exact Braille wording, haptic patterns and pairing steps are drafted in the [design doc](https://claude.ai/artifact/Y3WPy1E62qY8tLXmzyMFjV), which wins where the two differ *(once the skier finishes reviewing it, export it into `docs/` in this repo so the source of truth lives in git)*.
 
+### 9.1 iOS Signing, Capabilities & TestFlight Distribution (Individual Account)
+
+Approved **Individual** Apple Developer account (`$99/yr`) covers Xcode signing, background BLE, notifications, and TestFlight distribution:
+
+- **Permanent Bundle ID & App Store Connect Record:** Lock in one reverse-DNS Bundle ID (e.g., `org.make4all.skiguide` or `edu.washington.make4all.skiguide`) before first install and never change it — CoreBluetooth state restoration, BLE bonding, and TestFlight upgrades are all tied to it. Include a `1024×1024` non-transparent App Icon (required for TestFlight upload).
+- **Required `Info.plist` Keys & Capabilities:**
+  - `UIBackgroundModes`: `bluetooth-central` (required for locked-iPhone background reconnect & auto-sync).
+  - `NSBluetoothAlwaysUsageDescription`: concise, VoiceOver/Braille-friendly Bluetooth permission text.
+  - `UIFileSharingEnabled = YES` and `LSSupportsOpeningDocumentsInPlace = YES` (exposes saved logs in the iPhone **Files** app).
+  - `ITSAppUsesNonExemptEncryption = NO` (skips Apple's encryption questionnaire on every TestFlight upload; standard BLE link encryption is exempt).
+  - **Focus / Notification setup:** add a one-time setup check on both the guide's and skier's iPhones allowing the app through Focus / Do Not Disturb so background buzzes aren't silenced.
+- **TestFlight Distribution (External Testing for Skier & Guide):**
+  - Because an **Individual** account cannot add other Apple IDs as App Store Connect team members, **Internal TestFlight** only covers the developer's own Apple ID.
+  - Use **External TestFlight** so the skier (and any other guide) can install and update the app at home on their own Apple ID. The first build of each new version goes through a quick **Beta App Review** (~24 hrs; subsequent builds with the same version number skip review) and needs a short "What to Test" note (mentioning custom ESP32 hardware) plus a simple Privacy Policy URL (e.g., a markdown/GitHub Pages doc in this repo).
+  - **Fast local backup:** Register the skier's and guide's iPhone UDIDs in the Developer Portal so USB/Xcode installs (valid up to 1 year, no Apple review wait) are always available for emergency same-day fixes.
+- **90-Day Build Expiry:** TestFlight builds expire 90 days after upload — upload a fresh build before ski trips so no one gets locked out at the mountain.
+- **v2 Entitlement — Apple Critical Alerts (Optional):** For v2 live Skier Disconnect alarms that must bypass the iPhone Mute switch and Focus mode, submit Apple's **Critical Alerts entitlement** request (~1–2 weeks to approve) once v1 is running.
+
 ---
 
 ## 10. Implementation Phases
@@ -237,9 +255,10 @@ Full screen wireframes, DeafBlind accessibility requirements (iOS VoiceOver, ref
   - Slopes reconnect: `UIBackgroundModes: bluetooth-central`, CoreBluetooth state restoration, automatic sync, and buzz-count notifications.
   - Diagnostics sheet (skier demo, simulate link loss).
   - Update `pull_logs.py` for millisecond time sync. The Dart decoder must also handle `kImuBurst` and `kFaultFallShadow`, and keep unknown record types in `ski_log.bin` rather than dropping them.
+  - Set permanent Bundle ID, `1024×1024` icon, `Info.plist` keys (§9.1), and a simple repo Privacy Policy URL; upload v1 to **External TestFlight** for the skier's and guide's iPhones (plus register UDIDs for USB fallback).
   - **Then** remove the 5-step Setup Mode & setup WAVs, once the app can change every setting, and update the ESP32-S3 partition table (`partitions.csv`) to expand LittleFS (e.g., to 2.5–3 MB).
 - **Phase 2 — Chairlift Burst, then Live Alerts (v2):**
-  - Extend the Phase 0 locked-iPhone results to live alerts.
+  - Extend the Phase 0 locked-iPhone results to live alerts (apply early for Apple's **Critical Alerts** entitlement if bypass-mute alarms are desired).
   - Chairlift Burst: reuse the v1 background reconnect, triggered by auto-sleep instead of `BtnB`.
   - Smart Continuous: run the §3 coexistence gate and measure battery draw, then add the `ALERT` characteristic and phone alarms for Skier Disconnect, Low Battery, and Stick Fault.
   - A phone fall alert (`ALERT` type 5) only after `SKI+FALL` leaves silent mode.
